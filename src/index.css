@@ -20,6 +20,36 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
+button:focus-visible,
+[role='button']:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+html.a11y-large-text {
+  font-size: 112.5%;
+}
+
+html.a11y-large-pieces .chess-piece {
+  font-size: 1.16em;
+}
+
+html.a11y-high-contrast .app-screen {
+  background-image: none;
+}
+
+html.a11y-high-contrast .light-square {
+  background-color: #f8fafc !important;
+}
+
+html.a11y-high-contrast .dark-square {
+  background-color: #334155 !important;
+}
+
+html.a11y-high-contrast .board-square {
+  box-shadow: inset 0 0 0 1px rgba(2, 6, 23, 0.2);
+}
+
 .app-screen {
   min-height: 100vh;
   min-height: 100dvh;
@@ -93,4 +123,13 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+html.a11y-reduce-motion *,
+html.a11y-reduce-motion *::before,
+html.a11y-reduce-motion *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }

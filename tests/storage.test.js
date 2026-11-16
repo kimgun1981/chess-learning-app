@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 
 import {
   DEFAULT_STATS,
+  DEFAULT_ACCESSIBILITY,
   STORAGE_KEYS,
   loadJSON,
   loadPreferences,
+  loadLessonPerformance,
   loadSavedGame,
   loadStats,
   recordResult,
+  recordLessonAttempt,
   removeStoredGame,
   resetLearningProgress,
   saveJSON,
@@ -83,6 +86,7 @@ test('손상된 환경설정과 저장 게임을 안전한 기본값으로 복�
     difficulty:'medium',
     timeControl:300,
     soundEnabled:true,
+    accessibility:DEFAULT_ACCESSIBILITY,
   });
 
   saveJSON(STORAGE_KEYS.game, {
@@ -97,10 +101,40 @@ test('손상된 환경설정과 저장 게임을 안전한 기본값으로 복�
 test('이어하기 기록과 학습 진도를 각각 초기화한다', () => {
   saveJSON(STORAGE_KEYS.game, { fen:'sample' });
   saveJSON(STORAGE_KEYS.lessons, [1, 2, 3]);
+  saveJSON(STORAGE_KEYS.lessonPerformance, { 1:{ attempts:2, mistakes:1 } });
 
   removeStoredGame();
   resetLearningProgress();
 
   assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.game), null);
   assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.lessons), null);
+  assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.lessonPerformance), null);
+});
+
+test('접근성 설정은 올바른 불리언 값만 저장 설정으로 사용한다', () => {
+  saveJSON(STORAGE_KEYS.preferences, {
+    difficulty:'hard',
+    timeControl:60,
+    soundEnabled:false,
+    accessibility:{ largeText:true, largePieces:'yes', highContrast:true, reducedMotion:true },
+  });
+
+  assert.deepEqual(loadPreferences(), {
+    difficulty:'hard',
+    timeControl:60,
+    soundEnabled:false,
+    accessibility:{ largeText:true, largePieces:false, highContrast:true, reducedMotion:true },
+  });
+});
+
+test('틀린 학습 문제는 취약 기록에 남고 두 번 연속 정답으로 숙련도를 높인다', () => {
+  recordLessonAttempt(3, false);
+  recordLessonAttempt(3, true);
+  recordLessonAttempt(3, true);
+  const performance = loadLessonPerformance();
+
+  assert.equal(performance[3].attempts, 3);
+  assert.equal(performance[3].mistakes, 1);
+  assert.equal(performance[3].correct, 2);
+  assert.equal(performance[3].masteryStreak, 2);
 });

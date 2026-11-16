@@ -25,8 +25,8 @@ export const PIECE_VALUES = { p:1, n:3, b:3.2, r:5, q:9, k:0 };
 
 export const DIFFICULTIES = [
   { id:'easy', label:'초급', icon:'🌱', desc:'AI가 무작위로 수를 둡니다. 기물의 이동 규칙과 기본 감각을 익히기에 적합합니다.' },
-  { id:'medium', label:'중급', icon:'⚡', desc:'AI가 기물 잡기·체크·중앙 장악을 우선합니다.' },
-  { id:'hard', label:'심화', icon:'🔥', desc:'AI가 미니맥스 알고리즘으로 3수 앞을 계산합니다.' },
+  { id:'medium', label:'중급', icon:'⚡', desc:'AI가 기물 잡기뿐 아니라 상대의 짧은 반격까지 함께 계산합니다.' },
+  { id:'hard', label:'심화', icon:'🔥', desc:'AI가 제한 시간 안에서 여러 깊이를 반복 계산하고 전술 수를 우선 확인합니다.' },
 ];
 
 export const TIME_OPTIONS = [

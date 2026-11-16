@@ -18,9 +18,10 @@ function gameForLesson(lesson) {
   return lesson.fen === 'start' ? new Chess() : new Chess(lesson.fen);
 }
 
-test('학습 문제 20개가 고유 번호와 필수 설명을 갖는다', () => {
-  assert.equal(LESSONS.length, 20);
+test('학습 문제 36개가 고유 번호와 필수 설명을 갖는다', () => {
+  assert.equal(LESSONS.length, 36);
   assert.equal(new Set(LESSONS.map(lesson => lesson.id)).size, LESSONS.length);
+  assert.deepEqual(LESSONS.map(lesson => lesson.id), Array.from({ length:36 }, (_, index) => index + 1));
 
   for (const lesson of LESSONS) {
     assert.equal(typeof lesson.title, 'string');
@@ -61,4 +62,11 @@ test('1수 메이트 문제의 정답은 실제 체크메이트를 만든다', (
       assert.equal(game.isCheckmate(), true, `${lesson.id}번 정답 ${answer}은/는 체크메이트여야 합니다.`);
     }
   }
+});
+
+test('확장 단계에 전술·특수 규칙·엔드게임이 고르게 포함되어 있다', () => {
+  const advancedLessons = LESSONS.filter(lesson => lesson.id > 20);
+  assert.ok(advancedLessons.some(lesson => lesson.level.includes('전술')));
+  assert.ok(advancedLessons.some(lesson => lesson.level === '특수 규칙'));
+  assert.ok(advancedLessons.some(lesson => lesson.level === '기초 엔드게임'));
 });

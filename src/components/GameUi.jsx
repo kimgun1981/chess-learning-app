@@ -29,7 +29,7 @@ export function PromotionModal({ color, rotated = false, onSelect }) {
   );
 }
 
-export function GameOverModal({ game, mode, timedOut, onReset, onMenu }) {
+export function GameOverModal({ game, mode, timedOut, onReset, onMenu, onReview, canReview = false }) {
   const outcome = getGameOutcome(game, mode, timedOut);
   let icon = '🤝';
   let title = '무승부!';
@@ -66,7 +66,8 @@ export function GameOverModal({ game, mode, timedOut, onReset, onMenu }) {
         <div className="text-6xl mb-3 select-none">{icon}</div>
         <h2 className="text-3xl font-bold text-white mb-1">{title}</h2>
         <p className="text-slate-400 mb-6 text-sm">{sub}</p>
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-2 justify-center">
+          {canReview && <button onClick={onReview} className="px-4 py-2.5 bg-sky-700 hover:bg-sky-600 rounded-xl font-bold text-sm transition-all">대국 복기</button>}
           <button onClick={onReset} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-sm transition-all">다시 하기</button>
           <button onClick={onMenu} className="px-5 py-2.5 bg-slate-600 hover:bg-slate-500 rounded-xl font-bold text-sm transition-all">메뉴로</button>
         </div>

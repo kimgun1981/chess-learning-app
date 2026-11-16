@@ -1,10 +1,13 @@
 import { Chess } from 'chess.js';
 import { NAMES_KO, PIECE_VALUES } from './config.js';
 
+const MATE_SCORE = 100000;
+
 export function evaluate(game) {
-  if (game.isCheckmate()) return game.turn() === 'w' ? 100000 : -100000;
+  if (game.isCheckmate()) return game.turn() === 'w' ? MATE_SCORE : -MATE_SCORE;
   if (game.isDraw()) return 0;
   let score = 0;
+  const bishops = { w:0, b:0 };
   const board = game.board();
   for (let row = 0; row < 8; row++) {
     for (let column = 0; column < 8; column++) {
@@ -12,11 +15,19 @@ export function evaluate(game) {
       if (!piece) continue;
       const sign = piece.color === 'b' ? 1 : -1;
       const center = (3.5 - Math.abs(column - 3.5) + 3.5 - Math.abs(row - 3.5)) * 0.025;
-      const activity = ['n', 'b', 'q'].includes(piece.type) ? center : 0;
+      const activity = ['n', 'b'].includes(piece.type) ? center * 1.6 : piece.type === 'q' ? center * 0.35 : 0;
       const pawnAdvance = piece.type === 'p' ? (piece.color === 'w' ? 6 - row : row - 1) * 0.035 : 0;
-      score += sign * (PIECE_VALUES[piece.type] + activity + pawnAdvance);
+      const rookFileActivity = piece.type === 'r' && [3, 4].includes(column) ? 0.06 : 0;
+      const castledKing = piece.type === 'k' && (
+        (piece.color === 'w' && row === 7 && [2, 6].includes(column)) ||
+        (piece.color === 'b' && row === 0 && [2, 6].includes(column))
+      ) ? 0.28 : 0;
+      if (piece.type === 'b') bishops[piece.color] += 1;
+      score += sign * (PIECE_VALUES[piece.type] + activity + pawnAdvance + rookFileActivity + castledKing);
     }
   }
+  if (bishops.b >= 2) score += 0.22;
+  if (bishops.w >= 2) score -= 0.22;
   return score;
 }
 
@@ -34,66 +45,187 @@ function cloneGame(game) {
 
 function orderedMoves(game) {
   return game.moves({ verbose:true }).sort((a, b) => {
-    const aPriority = (a.captured ? PIECE_VALUES[a.captured] * 10 : 0) + (a.promotion ? 8 : 0);
-    const bPriority = (b.captured ? PIECE_VALUES[b.captured] * 10 : 0) + (b.promotion ? 8 : 0);
+    const priority = move => (
+      (move.san.includes('#') ? 10000 : move.san.includes('+') ? 400 : 0) +
+      (move.captured ? PIECE_VALUES[move.captured] * 20 - PIECE_VALUES[move.piece] : 0) +
+      (move.promotion ? PIECE_VALUES[move.promotion] * 12 : 0) +
+      (move.flags?.includes('k') || move.flags?.includes('q') ? 2 : 0) +
+      (['d4', 'd5', 'e4', 'e5'].includes(move.to) ? 0.3 : 0)
+    );
+    const aPriority = priority(a);
+    const bPriority = priority(b);
     return bPriority - aPriority;
   });
 }
 
-export function minimax(game, depth, alpha, beta, maximizing, deadline = Infinity) {
-  if (depth === 0 || game.isGameOver()) return evaluate(game);
-  if (Date.now() >= deadline) return evaluate(game);
-  const moves = orderedMoves(game);
+function moveKey(move) {
+  return `${move.from}${move.to}${move.promotion ?? ''}`;
+}
+
+function findMateInOne(game) {
+  for (const move of orderedMoves(game)) {
+    game.move(move);
+    const isMate = game.isCheckmate();
+    game.undo();
+    if (isMate) return move;
+  }
+  return null;
+}
+
+function searchExpired(context, deadline) {
+  context.nodes += 1;
+  if (Date.now() < deadline) return false;
+  context.timedOut = true;
+  return true;
+}
+
+function quiescence(game, alpha, beta, maximizing, deadline, context, remainingDepth = 2) {
+  const standing = evaluate(game);
+  if (remainingDepth <= 0 || game.isGameOver() || searchExpired(context, deadline)) return standing;
+  const tacticalMoves = orderedMoves(game).filter(move => move.captured || move.promotion || move.san.includes('+'));
+  if (!tacticalMoves.length) return standing;
+
   if (maximizing) {
-    let best = -Infinity;
-    for (const move of moves) {
-      if (Date.now() >= deadline) break;
-      const next = cloneGame(game); next.move(move);
-      best = Math.max(best, minimax(next, depth - 1, alpha, beta, false, deadline));
+    let best = standing;
+    if (best >= beta) return best;
+    alpha = Math.max(alpha, best);
+    for (const move of tacticalMoves) {
+      game.move(move);
+      const score = quiescence(game, alpha, beta, false, deadline, context, remainingDepth - 1);
+      game.undo();
+      if (context.timedOut) return best;
+      best = Math.max(best, score);
       alpha = Math.max(alpha, best);
       if (beta <= alpha) break;
     }
-    return best === -Infinity ? evaluate(game) : best;
+    return best;
   }
-  let best = Infinity;
-  for (const move of moves) {
-    if (Date.now() >= deadline) break;
-    const next = cloneGame(game); next.move(move);
-    best = Math.min(best, minimax(next, depth - 1, alpha, beta, true, deadline));
+
+  let best = standing;
+  if (best <= alpha) return best;
+  beta = Math.min(beta, best);
+  for (const move of tacticalMoves) {
+    game.move(move);
+    const score = quiescence(game, alpha, beta, true, deadline, context, remainingDepth - 1);
+    game.undo();
+    if (context.timedOut) return best;
+    best = Math.min(best, score);
     beta = Math.min(beta, best);
     if (beta <= alpha) break;
   }
-  return best === Infinity ? evaluate(game) : best;
+  return best;
+}
+
+export function minimax(game, depth, alpha, beta, maximizing, deadline = Infinity, suppliedContext = null) {
+  const context = suppliedContext ?? { nodes:0, timedOut:false, table:new Map() };
+  if (game.isGameOver()) return evaluate(game);
+  if (searchExpired(context, deadline)) return evaluate(game);
+  if (depth === 0) return quiescence(game, alpha, beta, maximizing, deadline, context);
+
+  const key = `${game.fen()}|${depth}|${maximizing ? 'max' : 'min'}`;
+  if (context.table.has(key)) return context.table.get(key);
+  const moves = orderedMoves(game);
+  let cutOff = false;
+  if (maximizing) {
+    let best = -Infinity;
+    for (const move of moves) {
+      game.move(move);
+      const score = minimax(game, depth - 1, alpha, beta, false, deadline, context);
+      game.undo();
+      if (context.timedOut) break;
+      best = Math.max(best, score);
+      alpha = Math.max(alpha, best);
+      if (beta <= alpha) { cutOff = true; break; }
+    }
+    const result = best === -Infinity ? evaluate(game) : best;
+    if (!context.timedOut && !cutOff) context.table.set(key, result);
+    return result;
+  }
+  let best = Infinity;
+  for (const move of moves) {
+    game.move(move);
+    const score = minimax(game, depth - 1, alpha, beta, true, deadline, context);
+    game.undo();
+    if (context.timedOut) break;
+    best = Math.min(best, score);
+    beta = Math.min(beta, best);
+    if (beta <= alpha) { cutOff = true; break; }
+  }
+  const result = best === Infinity ? evaluate(game) : best;
+  if (!context.timedOut && !cutOff) context.table.set(key, result);
+  return result;
+}
+
+function searchAtDepth(game, depth, deadline, preferredMoveKey = null) {
+  const maximizing = game.turn() === 'b';
+  const context = { nodes:0, timedOut:false, table:new Map() };
+  const moves = orderedMoves(game);
+  if (preferredMoveKey) {
+    moves.sort((a, b) => Number(moveKey(b) === preferredMoveKey) - Number(moveKey(a) === preferredMoveKey));
+  }
+  let bestMove = moves[0] ?? null;
+  let bestScore = maximizing ? -Infinity : Infinity;
+  const candidates = [];
+
+  for (const move of moves) {
+    if (Date.now() >= deadline) {
+      context.timedOut = true;
+      break;
+    }
+    game.move(move);
+    const score = minimax(game, depth - 1, -Infinity, Infinity, !maximizing, deadline, context);
+    game.undo();
+    if (context.timedOut) break;
+    candidates.push({ move, score });
+    const isBetter = maximizing ? score > bestScore : score < bestScore;
+    if (isBetter) {
+      bestMove = move;
+      bestScore = score;
+    }
+  }
+
+  return {
+    bestMove,
+    bestScore,
+    candidates,
+    depth,
+    nodes:context.nodes,
+    complete:!context.timedOut && candidates.length === moves.length,
+  };
+}
+
+export function findBestMove(game, { timeMs = 250, maxDepth = 3 } = {}) {
+  const moves = orderedMoves(game);
+  if (!moves.length) return { bestMove:null, bestScore:evaluate(game), candidates:[], depth:0, nodes:0 };
+  const deadline = Date.now() + Math.max(10, timeMs);
+  let best = { bestMove:moves[0], bestScore:evaluate(game), candidates:[], depth:0, nodes:0 };
+  let preferredMoveKey = moveKey(best.bestMove);
+  let totalNodes = 0;
+
+  for (let depth = 1; depth <= maxDepth; depth += 1) {
+    const result = searchAtDepth(game, depth, deadline, preferredMoveKey);
+    totalNodes += result.nodes;
+    if (!result.complete) break;
+    best = { ...result, nodes:totalNodes };
+    preferredMoveKey = moveKey(result.bestMove);
+    if (Math.abs(result.bestScore) >= MATE_SCORE) break;
+  }
+  return best;
 }
 
 export function getAIMove(game, difficulty) {
   const moves = game.moves({ verbose:true });
   if (!moves.length) return null;
   if (difficulty === 'easy') return moves[Math.floor(Math.random() * moves.length)];
-  if (difficulty === 'medium') {
-    let best = null, bestScore = -Infinity;
-    for (const move of moves) {
-      const next = new Chess(game.fen()); const result = next.move(move);
-      let score = next.isCheckmate() ? 10000 : 0;
-      if (!next.isCheckmate()) {
-        if (next.isCheck()) score += 3;
-        if (result.captured) score += PIECE_VALUES[result.captured] * 10;
-        if (['d4','d5','e4','e5'].includes(result.to)) score += 1;
-      }
-      score += Math.random() * 0.3;
-      if (score > bestScore) { bestScore = score; best = move; }
-    }
-    return best;
+  const result = difficulty === 'medium'
+    ? findBestMove(game, { timeMs:140, maxDepth:2 })
+    : findBestMove(game, { timeMs:520, maxDepth:4 });
+  if (difficulty === 'medium' && result.candidates.length > 1 && Math.random() < 0.18) {
+    const sorted = [...result.candidates].sort((a, b) => b.score - a.score);
+    const nearBest = sorted.filter(candidate => sorted[0].score - candidate.score <= 0.8).slice(0, 3);
+    return nearBest[Math.floor(Math.random() * nearBest.length)]?.move ?? result.bestMove;
   }
-  let best = null, bestScore = -Infinity;
-  const deadline = Date.now() + 700;
-  for (const move of orderedMoves(game)) {
-    if (Date.now() >= deadline && best) break;
-    const next = cloneGame(game); next.move(move);
-    const score = minimax(next, 2, -Infinity, Infinity, false, deadline);
-    if (score > bestScore) { bestScore = score; best = move; }
-  }
-  return best;
+  return result.bestMove;
 }
 
 function explainRecommendedMove(move, after) {
@@ -109,7 +241,6 @@ function explainRecommendedMove(move, after) {
 export function getHintAnalysis(game) {
   const moves = orderedMoves(game);
   if (!moves.length) return null;
-  let best = null, bestScore = Infinity, bestGame = null;
   // Always spot a mate in one before the time-limited deeper search.
   for (const move of moves) {
     const next = cloneGame(game);
@@ -124,22 +255,73 @@ export function getHintAnalysis(game) {
       };
     }
   }
-  const deadline = Date.now() + 300;
-  const depth = moves.length <= 12 ? 2 : 1;
-  for (const move of moves) {
-    if (Date.now() >= deadline && best) break;
-    const next = cloneGame(game);
-    const result = next.move(move);
-    const score = minimax(next, depth, -Infinity, Infinity, true, deadline);
-    if (score < bestScore) { bestScore = score; best = result; bestGame = next; }
-  }
-  return best ? {
-    from:best.from,
-    to:best.to,
-    san:best.san,
-    reason:explainRecommendedMove(best, bestGame),
+  const analysis = findBestMove(game, { timeMs:280, maxDepth:moves.length <= 14 ? 3 : 2 });
+  const best = analysis.bestMove;
+  if (!best) return null;
+  const bestGame = cloneGame(game);
+  const played = bestGame.move(best);
+  return {
+    from:played.from,
+    to:played.to,
+    san:played.san,
+    reason:explainRecommendedMove(played, bestGame),
     label:'추천 후보수',
-  } : null;
+  };
+}
+
+export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 } = {}) {
+  const legalMoves = game.moves({ verbose:true });
+  const playedMove = legalMoves.find(move => move.san === playedSan);
+  if (!playedMove) return null;
+
+  const side = game.turn();
+  const analysis = findBestMove(game, { timeMs, maxDepth });
+  const bestMove = analysis.bestMove ?? playedMove;
+  const playedCandidate = analysis.candidates.find(candidate => moveKey(candidate.move) === moveKey(playedMove));
+  let playedScore = playedCandidate?.score;
+  if (!Number.isFinite(playedScore)) {
+    game.move(playedMove);
+    playedScore = evaluate(game);
+    game.undo();
+  }
+  const bestScore = Number.isFinite(analysis.bestScore) ? analysis.bestScore : playedScore;
+  const scoreLoss = Math.max(0, side === 'b' ? bestScore - playedScore : playedScore - bestScore);
+  const after = cloneGame(game);
+  after.move(playedMove);
+  const exactBest = moveKey(playedMove) === moveKey(bestMove);
+  const isBest = exactBest || after.isCheckmate();
+  const replyMate = after.isGameOver() ? null : findMateInOne(after);
+  const bestAfter = cloneGame(game);
+  bestAfter.move(bestMove);
+  const bestReplyMate = bestAfter.isGameOver() ? null : findMateInOne(bestAfter);
+  const avoidableMate = Boolean(replyMate && !bestReplyMate && !exactBest);
+
+  let severity = 'best';
+  let label = '최선의 수';
+  if (avoidableMate) { severity = 'blunder'; label = '큰 실수'; }
+  else if (!isBest && scoreLoss < 0.8) { severity = 'good'; label = '좋은 수'; }
+  else if (!isBest && scoreLoss < 1.8) { severity = 'inaccuracy'; label = '아쉬운 수'; }
+  else if (!isBest && scoreLoss < 3.5) { severity = 'mistake'; label = '실수'; }
+  else if (!isBest) { severity = 'blunder'; label = '큰 실수'; }
+
+  let message;
+  if (after.isCheckmate()) message = '체크메이트를 완성한 결정적인 수입니다.';
+  else if (avoidableMate) message = `${replyMate.san} 체크메이트를 바로 허용했습니다. ${bestMove.san}처럼 킹의 안전을 지키는 수가 필요했습니다.`;
+  else if (isBest) message = explainRecommendedMove(playedMove, after);
+  else if (playedMove.captured && scoreLoss >= 1.8) message = `기물을 잡았지만 상대의 반격이 더 강합니다. ${bestMove.san}을/를 먼저 살펴보세요.`;
+  else message = `${bestMove.san}이/가 더 안정적인 후보수였습니다. 상대의 체크·잡기·위협 순서로 다시 확인해 보세요.`;
+
+  return {
+    ply:null,
+    color:side,
+    played:{ from:playedMove.from, to:playedMove.to, san:playedMove.san },
+    recommended:{ from:bestMove.from, to:bestMove.to, san:bestMove.san },
+    severity,
+    label,
+    message,
+    scoreLoss:Number(scoreLoss.toFixed(2)),
+    depth:analysis.depth,
+  };
 }
 
 export function getCommentary(move, game) {

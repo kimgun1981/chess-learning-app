@@ -27,8 +27,8 @@ chess-learning-app/
 │   │
 │   ├── chess/               ← 화면과 분리한 체스 기능 모듈
 │   │   ├── config.js        ← 기물·난이도·제한 시간 공통 설정
-│   │   ├── engine.js        ← AI, 힌트 후보수, 수 설명과 학습 팁
-│   │   ├── lessons.js       ← 20단계 학습 문제와 복수 정답·오답 설명
+│   │   ├── engine.js        ← AI, 힌트·복기 분석, 수 설명과 학습 팁
+│   │   ├── lessons.js       ← 36단계 학습 문제와 복수 정답·오답 설명
 │   │   ├── rules.js         ← 타이머와 게임 종료 판정
 │   │   ├── storage.js       ← 게임·설정·학습·통계 로컬 저장
 │   │   ├── audio.js         ← 효과음과 기기 진동
@@ -38,12 +38,13 @@ chess-learning-app/
 │       ├── ChessBoard.jsx      ← 체스판과 칸·기물 렌더링
 │       ├── GameUi.jsx          ← 플레이어 카드·승격·게임 종료 화면
 │       ├── LearningScreens.jsx ← 메뉴·설정·학습 목록·학습 실습 화면
+│       ├── GameReview.jsx      ← 종료 대국 수순별 경량 분석 화면
 │       └── MoveHistory.jsx     ← SAN 기보 목록
 │
 ├── tests/
 │   ├── config.test.js       ← 설정과 시간 표시 테스트
 │   ├── engine.test.js       ← AI·힌트 테스트
-│   ├── lessons.test.js      ← 20단계 문제·정답 유효성 테스트
+│   ├── lessons.test.js      ← 36단계 문제·정답 유효성 테스트
 │   ├── pgn.test.js          ← PGN 생성 테스트
 │   ├── pwa.test.js          ← 홈 화면 설치·오프라인 설정 테스트
 │   ├── rules.test.js        ← 시간·종료 판정 테스트
@@ -67,7 +68,7 @@ App.jsx
 └── ChessApp
     │
     ├── [State]
-    │   ├── screen            현재 화면 (menu/difficulty/timeSelect/lessons/lesson/game)
+    │   ├── screen            현재 화면 (menu/accessibility/difficulty/timeSelect/lessons/lesson/game/review)
     │   ├── gameMode          게임 모드 (ai/human)
     │   ├── difficulty        AI 난이도 (easy/medium/hard)
     │   ├── moveSANs[]        착수 기록 (SAN 표기)
@@ -83,7 +84,8 @@ App.jsx
     │   ├── timedOut          시간 초과된 색상
     │   ├── soundEnabled      효과음 사용 여부
     │   ├── savedGame         이어하기용 로컬 저장 정보
-    │   ├── lessonIndex       현재 기초 학습 단계
+    │   ├── lessonIndex       현재 체스 학습 단계
+    │   ├── accessibility     큰 글자·기물·고대비·움직임 줄이기 설정
     │   ├── showHistory       2인용 기보 펼침 여부
     │   └── pgnStatus         기보 복사·저장 결과 안내
     │
@@ -123,17 +125,18 @@ App.jsx
         └── 2인용 모드 UI         흑 카드(180° 회전) + 보드 + 백 카드
 
 chess/
-├── engine.js     AI 평가·미니맥스·후보수 계산 시간 제한
-├── lessons.js    20개 FEN 문제·정답 배열·목표·정답/오답 설명
+├── engine.js     AI 평가·반복 깊이 탐색·힌트와 복기 분석
+├── lessons.js    36개 FEN 문제·정답 배열·목표·정답/오답 설명
 ├── rules.js      밀리초 타이머·시간패 판정·승패 통계 변환
-├── storage.js    값 검증 후 localStorage 읽기/쓰기
+├── storage.js    값 검증 후 설정·학습 성과·게임 localStorage 읽기/쓰기
 ├── audio.js      Web Audio 효과음·Vibration API 호출
 └── pgn.js        chess.js를 이용한 표준 PGN 문자열 생성
 
 components/
-├── LearningScreens.jsx  학습 진행도·미완료 복습·초기화·다시 풀기
-├── ChessBoard.jsx       좌표·선택·합법수·힌트·체크 표시
+├── LearningScreens.jsx  접근성 설정·학습 진행도·미완료/오답 복습·다시 풀기
+├── ChessBoard.jsx       좌표·선택·합법수·최근 수·힌트·체크 표시와 화면 읽기 지원
 ├── GameUi.jsx           플레이어 카드·승격·게임 결과
+├── GameReview.jsx       종료 대국 수순 이동·평가·추천 후보수
 └── MoveHistory.jsx      SAN 착수 기록
 ```
 
@@ -187,9 +190,10 @@ handleSquareClick(sq)
 
 - AI가 합법적인 수를 선택하는지 확인
 - 추천 후보수와 체크메이트 탐지 확인
-- 20단계 학습 문제의 FEN과 모든 정답이 유효한지 확인
+- 36단계 학습 문제의 FEN과 모든 정답이 유효한지 확인
+- 복기 분석이 놓친 체크메이트와 즉시 허용한 체크메이트를 구분하는지 확인
 - 밀리초 시계와 승패·무승부 판정 확인
-- 저장값 검증과 중복 통계 방지 확인
+- 접근성·학습 성과 저장값 검증과 중복 통계 방지 확인
 - PGN 형식과 결과값 확인
 - 홈 화면 설치 정보와 서비스 워커 구성 확인
 

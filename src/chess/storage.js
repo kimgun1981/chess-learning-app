@@ -4,8 +4,16 @@ export const STORAGE_KEYS = {
   game: 'chess-classroom-current-game-v2',
   preferences: 'chess-classroom-preferences-v1',
   lessons: 'chess-classroom-lessons-v1',
+  lessonPerformance: 'chess-classroom-lesson-performance-v1',
   stats: 'chess-classroom-stats-v1',
   recordedGames: 'chess-classroom-recorded-games-v1',
+};
+
+export const DEFAULT_ACCESSIBILITY = {
+  largeText: false,
+  largePieces: false,
+  highContrast: false,
+  reducedMotion: false,
 };
 
 export const DEFAULT_STATS = {
@@ -79,7 +87,10 @@ export function recordResult(result, gameId = null, mode = null) {
 }
 
 export function resetLearningProgress() {
-  try { getStorage()?.removeItem(STORAGE_KEYS.lessons); } catch { /* storage may be unavailable */ }
+  try {
+    getStorage()?.removeItem(STORAGE_KEYS.lessons);
+    getStorage()?.removeItem(STORAGE_KEYS.lessonPerformance);
+  } catch { /* storage may be unavailable */ }
 }
 
 export function loadPreferences() {
@@ -91,6 +102,12 @@ export function loadPreferences() {
     difficulty,
     timeControl,
     soundEnabled:stored?.soundEnabled !== false,
+    accessibility:{
+      largeText:stored?.accessibility?.largeText === true,
+      largePieces:stored?.accessibility?.largePieces === true,
+      highContrast:stored?.accessibility?.highContrast === true,
+      reducedMotion:stored?.accessibility?.reducedMotion === true,
+    },
   };
 }
 
@@ -98,6 +115,43 @@ export function loadLessonProgress() {
   const stored = loadJSON(STORAGE_KEYS.lessons, []);
   if (!Array.isArray(stored)) return [];
   return [...new Set(stored.filter(id => Number.isInteger(id) && id > 0 && id <= 100))];
+}
+
+export function loadLessonPerformance() {
+  const stored = loadJSON(STORAGE_KEYS.lessonPerformance, {});
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+  const safe = {};
+  for (const [lessonId, value] of Object.entries(stored)) {
+    const id = Number(lessonId);
+    if (!Number.isInteger(id) || id <= 0 || !value || typeof value !== 'object') continue;
+    const attempts = Math.max(0, Math.floor(Number(value.attempts) || 0));
+    const mistakes = Math.min(attempts, Math.max(0, Math.floor(Number(value.mistakes) || 0)));
+    const correct = Math.min(attempts, Math.max(0, Math.floor(Number(value.correct) || 0)));
+    safe[id] = {
+      attempts,
+      mistakes,
+      correct,
+      masteryStreak:Math.max(0, Math.min(9, Math.floor(Number(value.masteryStreak) || 0))),
+      lastAttemptAt:Number.isFinite(Number(value.lastAttemptAt)) ? Number(value.lastAttemptAt) : 0,
+    };
+  }
+  return safe;
+}
+
+export function recordLessonAttempt(lessonId, isCorrect) {
+  const id = Number(lessonId);
+  if (!Number.isInteger(id) || id <= 0) return loadLessonPerformance();
+  const performance = loadLessonPerformance();
+  const previous = performance[id] ?? { attempts:0, mistakes:0, correct:0, masteryStreak:0, lastAttemptAt:0 };
+  performance[id] = {
+    attempts:previous.attempts + 1,
+    mistakes:previous.mistakes + (isCorrect ? 0 : 1),
+    correct:previous.correct + (isCorrect ? 1 : 0),
+    masteryStreak:isCorrect ? previous.masteryStreak + 1 : 0,
+    lastAttemptAt:Date.now(),
+  };
+  saveJSON(STORAGE_KEYS.lessonPerformance, performance);
+  return performance;
 }
 
 export function loadSavedGame() {

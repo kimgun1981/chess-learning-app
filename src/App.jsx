@@ -17,9 +17,10 @@ import { getGameOutcome, outcomeToStat, remainingClockMilliseconds } from './che
 import { ChessBoard } from './components/ChessBoard.jsx';
 import { PlayerCard } from './components/GameUi.jsx';
 import {
-  DifficultySelect, LessonPractice, LessonSelect, ModeSelect, TimeSelect,
+  AccessibilitySettings, DifficultySelect, LessonPractice, LessonSelect, ModeSelect, TimeSelect,
 } from './components/LearningScreens.jsx';
 import { MoveHistory } from './components/MoveHistory.jsx';
+import { GameReview } from './components/GameReview.jsx';
 
 function createGameId() {
   try { return crypto.randomUUID(); } catch { return `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
@@ -68,6 +69,7 @@ export default function ChessApp() {
   const [lessonIndex, setLessonIndex] = useState(0);
   const [showHistory, setShowHistory] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(initialPreferences.soundEnabled);
+  const [accessibility, setAccessibility] = useState(initialPreferences.accessibility);
   const [pgnStatus, setPgnStatus] = useState('');
 
   const aiInProgress = useRef(false);
@@ -120,10 +122,23 @@ export default function ChessApp() {
   }, [capturedByColor]);
   const outcome = useMemo(() => getGameOutcome(game, gameMode, timedOut), [game, gameMode, timedOut]);
   const isOver = outcome.kind !== 'playing';
+  const lastMove = useMemo(() => game.history({ verbose:true }).at(-1) ?? null, [game]);
 
   useEffect(() => {
-    saveJSON(STORAGE_KEYS.preferences, { difficulty, timeControl, soundEnabled });
-  }, [difficulty, timeControl, soundEnabled]);
+    saveJSON(STORAGE_KEYS.preferences, { difficulty, timeControl, soundEnabled, accessibility });
+  }, [difficulty, timeControl, soundEnabled, accessibility]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const classes = {
+      'a11y-large-text':accessibility.largeText,
+      'a11y-large-pieces':accessibility.largePieces,
+      'a11y-high-contrast':accessibility.highContrast,
+      'a11y-reduce-motion':accessibility.reducedMotion,
+    };
+    for (const [className, enabled] of Object.entries(classes)) root.classList.toggle(className, enabled);
+    return () => Object.keys(classes).forEach(className => root.classList.remove(className));
+  }, [accessibility]);
 
   useEffect(() => {
     if (screen !== 'game' || moveSANs.length === 0 || isOver) {
@@ -162,7 +177,7 @@ export default function ChessApp() {
         if (!next.isGameOver()) setTip(getTip(next, currentMoveCount + 1));
       }
       aiInProgress.current = false;
-    }, difficulty === 'hard' ? 800 : 650);
+    }, difficulty === 'hard' ? 300 : 360);
     return () => {
       window.clearTimeout(aiTimer.current);
       aiInProgress.current = false;
@@ -421,6 +436,14 @@ export default function ChessApp() {
     if (stat) recordResult(stat, gameId.current, gameMode);
   }
 
+  function openReview() {
+    if (moveSANs.length === 0) return;
+    recordCurrentResult();
+    setSelectedSq(null);
+    setSelectedPiece(null);
+    setScreen('review');
+  }
+
   function handleReset() {
     if (moveSANs.length > 0 && !isOver && !window.confirm('현재 게임을 지우고 새로 시작할까요?')) return;
     if (isOver) recordCurrentResult();
@@ -519,8 +542,12 @@ export default function ChessApp() {
         hasSavedGame={Boolean(savedGame)}
         completedLessons={completedLessons}
         stats={loadStats()}
+        onOpenAccessibility={() => setScreen('accessibility')}
       />
     );
+  }
+  if (screen === 'accessibility') {
+    return <AccessibilitySettings value={accessibility} onChange={setAccessibility} onBack={() => setScreen('menu')} />;
   }
   if (screen === 'difficulty') return <DifficultySelect onSelect={selected => prepareFreshGame('ai', selected)} onBack={() => setScreen('menu')} />;
   if (screen === 'timeSelect') return <TimeSelect onSelect={selected => prepareFreshGame('human', undefined, selected)} onBack={() => setScreen('menu')} />;
@@ -538,14 +565,17 @@ export default function ChessApp() {
       />
     );
   }
+  if (screen === 'review') {
+    return <GameReview moveSANs={moveSANs} mode={gameMode} boardView={boardView} onBack={() => setScreen('game')} onMenu={goMenu} />;
+  }
 
   const difficultyInfo = DIFFICULTIES.find(item => item.id === difficulty);
   const whiteMaterial = materialAdvantage > 0 ? Math.round(materialAdvantage) : 0;
   const blackMaterial = materialAdvantage < 0 ? Math.round(-materialAdvantage) : 0;
   const boardProps = {
-    board, selectedSq, legalTargets, hint, kingCheckSq, onSquareClick:handleSquareClick,
+    board, selectedSq, legalTargets, hint, lastMove, kingCheckSq, onSquareClick:handleSquareClick,
     promotion, onPromote:handlePromote, game, gameMode, timedOut, isOver,
-    onReset:handleReset, onMenu:goMenu,
+    onReset:handleReset, onMenu:goMenu, onReview:openReview, canReview:moveSANs.length > 0,
   };
 
   if (gameMode === 'ai') {
@@ -561,6 +591,7 @@ export default function ChessApp() {
           </div>
         </header>
         <main className="safe-main flex-1 w-full max-w-5xl mx-auto px-3 py-4 flex flex-col md:flex-row gap-4 items-start">
+          <p className="sr-only" aria-live="polite">{aiThinking ? 'AI가 다음 수를 계산하고 있습니다.' : tip || commentary || userFeedback}</p>
           <div className="ai-board w-full md:w-[52%] lg:max-w-[520px] flex-shrink-0 mx-auto md:mx-0">
             <ChessBoard {...boardProps} />
           </div>
@@ -629,6 +660,7 @@ export default function ChessApp() {
         </div>
       </header>
       <main className="safe-main flex-1 flex flex-col lg:flex-row gap-3 p-2 sm:p-3 lg:p-4 w-full max-w-7xl mx-auto items-start">
+        <p className="sr-only" aria-live="polite">{tip}</p>
         <div className="two-player-column flex flex-col gap-1.5 w-full mx-auto lg:mx-0 flex-none">
           <div style={{ transform:'rotate(180deg)' }}><PlayerCard {...cardFor(topColor)} compact /></div>
           <div className="w-full transition-opacity duration-200 ease-in-out" style={{ opacity:boardFade ? 0 : 1 }}>
