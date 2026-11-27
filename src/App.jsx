@@ -10,8 +10,8 @@ import { LESSONS } from './chess/lessons.js';
 import { playGameSound, vibrate } from './chess/audio.js';
 import { createPgn, downloadTextFile, formatLocalDate } from './chess/pgn.js';
 import {
-  STORAGE_KEYS, loadLessonProgress, loadPreferences, loadSavedGame, loadStats,
-  recordResult, removeStoredGame, saveJSON,
+  STORAGE_KEYS, clearGameArchive, loadGameArchive, loadLessonProgress, loadPreferences, loadSavedGame, loadStats,
+  recordGameArchive, recordResult, removeStoredGame, saveJSON,
 } from './chess/storage.js';
 import { getGameOutcome, outcomeToStat, remainingClockMilliseconds } from './chess/rules.js';
 import { ChessBoard } from './components/ChessBoard.jsx';
@@ -21,6 +21,7 @@ import {
 } from './components/LearningScreens.jsx';
 import { MoveHistory } from './components/MoveHistory.jsx';
 import { GameReview } from './components/GameReview.jsx';
+import { GameArchive } from './components/GameArchive.jsx';
 
 function createGameId() {
   try { return crypto.randomUUID(); } catch { return `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
@@ -30,6 +31,13 @@ function pgnResult(outcome) {
   if (outcome.kind === 'draw') return '1/2-1/2';
   if (outcome.kind === 'win') return outcome.winner === 'w' ? '1-0' : '0-1';
   return '*';
+}
+
+function archiveResult(outcome, mode) {
+  if (outcome.kind === 'draw') return '무승부';
+  if (outcome.kind !== 'win') return '대국 종료';
+  if (mode === 'ai') return outcome.winner === 'w' ? '나의 승리' : 'AI 승리';
+  return outcome.winner === 'w' ? '백 승리' : '흑 승리';
 }
 
 function PgnActions({ onCopy, onDownload, status, disabled }) {
@@ -67,10 +75,13 @@ export default function ChessApp() {
   const [promotion, setPromotion] = useState(null);
   const [savedGame, setSavedGame] = useState(loadSavedGame);
   const [lessonIndex, setLessonIndex] = useState(0);
+  const [lessonSequence, setLessonSequence] = useState(() => LESSONS.map(lesson => lesson.id));
   const [showHistory, setShowHistory] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(initialPreferences.soundEnabled);
   const [accessibility, setAccessibility] = useState(initialPreferences.accessibility);
   const [pgnStatus, setPgnStatus] = useState('');
+  const [gameArchive, setGameArchive] = useState(loadGameArchive);
+  const [reviewTarget, setReviewTarget] = useState(null);
 
   const aiInProgress = useRef(false);
   const aiTimer = useRef(null);
@@ -224,12 +235,24 @@ export default function ChessApp() {
     if (screen !== 'game' || outcome.kind === 'playing') return;
     const stat = outcomeToStat(outcome, gameMode);
     if (stat) recordResult(stat, gameId.current, gameMode);
+    if (moveSANs.length > 0) {
+      recordGameArchive({
+        id:gameId.current,
+        mode:gameMode,
+        difficulty,
+        timeControl,
+        moveSANs,
+        result:archiveResult(outcome, gameMode),
+        endedAt:Date.now(),
+        boardView,
+      });
+    }
     if (announcedResult.current !== gameId.current) {
       announcedResult.current = gameId.current;
       playGameSound(soundEnabled, 'end');
       if (gameMode === 'human') vibrate([70, 50, 100]);
     }
-  }, [screen, outcome, gameMode, soundEnabled]);
+  }, [screen, outcome, gameMode, soundEnabled, moveSANs, difficulty, timeControl, boardView]);
 
   useEffect(() => {
     if (screen !== 'game' || gameMode !== 'human' || timeControl === 0 || isOver) return;
@@ -434,14 +457,38 @@ export default function ChessApp() {
   function recordCurrentResult() {
     const stat = outcomeToStat(outcome, gameMode);
     if (stat) recordResult(stat, gameId.current, gameMode);
+    if (outcome.kind !== 'playing' && moveSANs.length > 0) {
+      recordGameArchive({
+        id:gameId.current,
+        mode:gameMode,
+        difficulty,
+        timeControl,
+        moveSANs,
+        result:archiveResult(outcome, gameMode),
+        endedAt:Date.now(),
+        boardView,
+      });
+    }
   }
 
   function openReview() {
     if (moveSANs.length === 0) return;
     recordCurrentResult();
+    setReviewTarget(null);
     setSelectedSq(null);
     setSelectedPiece(null);
     setScreen('review');
+  }
+
+  function openArchivedReview(archivedGame) {
+    setReviewTarget(archivedGame);
+    setScreen('review');
+  }
+
+  function clearArchive() {
+    if (!window.confirm('최근 대국 기록을 모두 삭제할까요? 삭제한 기록은 복구할 수 없습니다.')) return;
+    clearGameArchive();
+    setGameArchive([]);
   }
 
   function handleReset() {
@@ -515,6 +562,8 @@ export default function ChessApp() {
     window.clearTimeout(flipTimer.current);
     setPromotion(null);
     setSavedGame(loadSavedGame());
+    setGameArchive(loadGameArchive());
+    setReviewTarget(null);
     setScreen('menu');
   }
 
@@ -543,30 +592,55 @@ export default function ChessApp() {
         completedLessons={completedLessons}
         stats={loadStats()}
         onOpenAccessibility={() => setScreen('accessibility')}
+        onOpenArchive={() => setScreen('archive')}
+        archivedGames={gameArchive.length}
       />
     );
   }
   if (screen === 'accessibility') {
     return <AccessibilitySettings value={accessibility} onChange={setAccessibility} onBack={() => setScreen('menu')} />;
   }
+  if (screen === 'archive') {
+    return <GameArchive games={gameArchive} onReview={openArchivedReview} onClear={clearArchive} onBack={() => setScreen('menu')} />;
+  }
   if (screen === 'difficulty') return <DifficultySelect onSelect={selected => prepareFreshGame('ai', selected)} onBack={() => setScreen('menu')} />;
   if (screen === 'timeSelect') return <TimeSelect onSelect={selected => prepareFreshGame('human', undefined, selected)} onBack={() => setScreen('menu')} />;
-  if (screen === 'lessons') return <LessonSelect onSelect={index => { setLessonIndex(index); setScreen('lesson'); }} onBack={() => setScreen('menu')} />;
+  if (screen === 'lessons') {
+    return <LessonSelect onSelect={(index, sequence) => { setLessonIndex(index); setLessonSequence(sequence); setScreen('lesson'); }} onBack={() => setScreen('menu')} />;
+  }
   if (screen === 'lesson') {
+    const currentLessonId = LESSONS[lessonIndex].id;
+    const sequencePosition = lessonSequence.indexOf(currentLessonId);
+    const nextLessonId = sequencePosition >= 0 ? lessonSequence[sequencePosition + 1] : null;
     return (
       <LessonPractice
         key={LESSONS[lessonIndex].id}
         lesson={LESSONS[lessonIndex]}
         onBack={() => setScreen('lessons')}
-        onNext={() => {
-          if (lessonIndex < LESSONS.length - 1) setLessonIndex(index => index + 1);
-          else setScreen('lessons');
-        }}
+        hasNext={Boolean(nextLessonId)}
+        onNext={() => nextLessonId
+          ? setLessonIndex(LESSONS.findIndex(lesson => lesson.id === nextLessonId))
+          : setScreen('lessons')}
       />
     );
   }
   if (screen === 'review') {
-    return <GameReview moveSANs={moveSANs} mode={gameMode} boardView={boardView} onBack={() => setScreen('game')} onMenu={goMenu} />;
+    const target = reviewTarget ?? { moveSANs, mode:gameMode, boardView };
+    return (
+      <GameReview
+        moveSANs={target.moveSANs}
+        mode={target.mode}
+        boardView={target.boardView}
+        backLabel={reviewTarget ? '최근 대국' : '결과 화면'}
+        onBack={() => setScreen(reviewTarget ? 'archive' : 'game')}
+        onMenu={() => {
+          setReviewTarget(null);
+          setSavedGame(loadSavedGame());
+          setGameArchive(loadGameArchive());
+          setScreen('menu');
+        }}
+      />
+    );
   }
 
   const difficultyInfo = DIFFICULTIES.find(item => item.id === difficulty);

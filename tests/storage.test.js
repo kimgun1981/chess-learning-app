@@ -5,11 +5,16 @@ import {
   DEFAULT_STATS,
   DEFAULT_ACCESSIBILITY,
   STORAGE_KEYS,
+  clearGameArchive,
+  getOrCreateDailyReviewPlan,
+  loadGameArchive,
   loadJSON,
   loadPreferences,
   loadLessonPerformance,
   loadSavedGame,
   loadStats,
+  localDateKey,
+  recordGameArchive,
   recordResult,
   recordLessonAttempt,
   removeStoredGame,
@@ -102,6 +107,7 @@ test('이어하기 기록과 학습 진도를 각각 초기화한다', () => {
   saveJSON(STORAGE_KEYS.game, { fen:'sample' });
   saveJSON(STORAGE_KEYS.lessons, [1, 2, 3]);
   saveJSON(STORAGE_KEYS.lessonPerformance, { 1:{ attempts:2, mistakes:1 } });
+  saveJSON(STORAGE_KEYS.dailyReview, { date:'2026-11-27', lessonIds:[1, 2, 3] });
 
   removeStoredGame();
   resetLearningProgress();
@@ -109,6 +115,7 @@ test('이어하기 기록과 학습 진도를 각각 초기화한다', () => {
   assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.game), null);
   assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.lessons), null);
   assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.lessonPerformance), null);
+  assert.equal(globalThis.localStorage.getItem(STORAGE_KEYS.dailyReview), null);
 });
 
 test('접근성 설정은 올바른 불리언 값만 저장 설정으로 사용한다', () => {
@@ -137,4 +144,56 @@ test('틀린 학습 문제는 취약 기록에 남고 두 번 연속 정답으�
   assert.equal(performance[3].mistakes, 1);
   assert.equal(performance[3].correct, 2);
   assert.equal(performance[3].masteryStreak, 2);
+  assert.ok(performance[3].lastCorrectAt > 0);
+  assert.equal(localDateKey(performance[3].lastCorrectAt), localDateKey());
+});
+
+test('오늘의 맞춤 문제는 취약 문제를 우선해 5개를 고르고 하루 동안 유지한다', () => {
+  const timestamp = new Date(2026, 10, 27, 12, 0, 0).getTime();
+  const first = getOrCreateDailyReviewPlan(
+    [1, 2, 3, 4, 5, 6, 7],
+    [1, 2],
+    { 2:{ mistakes:3, masteryStreak:0, lastAttemptAt:10 } },
+    timestamp,
+  );
+  const sameDay = getOrCreateDailyReviewPlan(
+    [1, 2, 3, 4, 5, 6, 7],
+    [1, 2, 3, 4, 5, 6, 7],
+    {},
+    timestamp,
+  );
+
+  assert.equal(first.length, 5);
+  assert.equal(first[0], 2);
+  assert.deepEqual(sameDay, first);
+  assert.equal(loadJSON(STORAGE_KEYS.dailyReview, null).date, '2026-11-27');
+});
+
+test('최근 대국은 유효한 기보 20개만 보관하고 같은 경기를 중복 저장하지 않는다', () => {
+  for (let index = 0; index < 22; index += 1) {
+    recordGameArchive({
+      id:`game-${index}`,
+      mode:index % 2 ? 'human' : 'ai',
+      difficulty:'hard',
+      timeControl:300,
+      moveSANs:['e4', 'e5'],
+      result:'대국 종료',
+      endedAt:index + 1,
+      boardView:'w',
+    });
+  }
+  recordGameArchive({ id:'game-21', moveSANs:['d4', 'd5'] });
+  saveJSON(STORAGE_KEYS.gameArchive, [
+    ...loadGameArchive(),
+    { id:'broken', moveSANs:['잘못된 수'] },
+  ]);
+
+  const archive = loadGameArchive();
+  assert.equal(archive.length, 20);
+  assert.equal(archive[0].id, 'game-2');
+  assert.equal(archive.at(-1).id, 'game-21');
+  assert.deepEqual(archive.at(-1).moveSANs, ['e4', 'e5']);
+
+  clearGameArchive();
+  assert.deepEqual(loadGameArchive(), []);
 });

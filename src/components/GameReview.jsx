@@ -17,7 +17,7 @@ function replayGame(moveSANs, ply) {
   return game;
 }
 
-export function GameReview({ moveSANs, mode, boardView = 'w', onBack, onMenu }) {
+export function GameReview({ moveSANs, mode, boardView = 'w', onBack, onMenu, backLabel = '결과 화면' }) {
   const [currentPly, setCurrentPly] = useState(moveSANs.length);
   const [entries, setEntries] = useState(() => Array(moveSANs.length).fill(null));
   const [progress, setProgress] = useState(0);
@@ -41,7 +41,11 @@ export function GameReview({ moveSANs, mode, boardView = 'w', onBack, onMenu }) 
       for (let index = 0; index < moveSANs.length; index += 1) {
         await new Promise(resolve => window.setTimeout(resolve, 0));
         if (cancelled) return;
-        const entry = analyzeMoveChoice(replay, moveSANs[index], { timeMs:60, maxDepth:2 });
+        const legalMoveCount = replay.moves().length;
+        const entry = analyzeMoveChoice(replay, moveSANs[index], {
+          timeMs:legalMoveCount <= 18 ? 90 : 65,
+          maxDepth:legalMoveCount <= 14 ? 3 : 2,
+        });
         replay.move(moveSANs[index]);
         if (cancelled) return;
         setEntries(previous => {
@@ -64,7 +68,7 @@ export function GameReview({ moveSANs, mode, boardView = 'w', onBack, onMenu }) 
   return (
     <div className="app-screen bg-slate-950 text-slate-100 flex flex-col">
       <header className="safe-header grid grid-cols-[auto_1fr_auto] items-start gap-2 px-3 sm:px-5 py-2 sm:py-3 border-b border-slate-800">
-        <button onClick={onBack} className="min-h-11 px-2 text-slate-400 hover:text-white">← 결과 화면</button>
+        <button onClick={onBack} className="min-h-11 px-2 text-slate-400 hover:text-white">← {backLabel}</button>
         <div className="text-center min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-sky-400">대국 복기</h1>
           <p className="text-xs text-slate-400">초록색은 실제 수, 노란색은 추천 후보수입니다</p>
@@ -118,6 +122,11 @@ export function GameReview({ moveSANs, mode, boardView = 'w', onBack, onMenu }) 
                   <span className="font-mono text-sm text-white">{selectedEntry.played.san}</span>
                 </div>
                 <p className="text-sm leading-relaxed text-slate-200 mt-3">{selectedEntry.message}</p>
+                {selectedEntry.details?.length > 0 && (
+                  <ul className="mt-3 space-y-1 border-t border-white/10 pt-3 text-xs leading-relaxed text-slate-300">
+                    {selectedEntry.details.map(detail => <li key={detail}>· {detail}</li>)}
+                  </ul>
+                )}
                 {recommended && <p className="text-xs text-yellow-300 mt-3">추천 후보수: {recommended.san}</p>}
               </>
             ) : (

@@ -72,6 +72,20 @@ function findMateInOne(game) {
   return null;
 }
 
+function strongestImmediateThreat(game) {
+  const threats = game.moves({ verbose:true })
+    .map(move => ({
+      move,
+      priority:(move.san.includes('#') ? 10000 : 0) +
+        (move.captured ? PIECE_VALUES[move.captured] * 100 : 0) +
+        (move.promotion ? PIECE_VALUES[move.promotion] * 40 : 0) +
+        (move.san.includes('+') ? 20 : 0),
+    }))
+    .filter(item => item.priority > 0)
+    .sort((a, b) => b.priority - a.priority);
+  return threats[0]?.move ?? null;
+}
+
 function searchExpired(context, deadline) {
   context.nodes += 1;
   if (Date.now() < deadline) return false;
@@ -295,6 +309,8 @@ export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 }
   bestAfter.move(bestMove);
   const bestReplyMate = bestAfter.isGameOver() ? null : findMateInOne(bestAfter);
   const avoidableMate = Boolean(replyMate && !bestReplyMate && !exactBest);
+  const replyThreat = after.isGameOver() ? null : strongestImmediateThreat(after);
+  const recommendedReason = explainRecommendedMove(bestMove, bestAfter);
 
   let severity = 'best';
   let label = '최선의 수';
@@ -308,8 +324,22 @@ export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 }
   if (after.isCheckmate()) message = '체크메이트를 완성한 결정적인 수입니다.';
   else if (avoidableMate) message = `${replyMate.san} 체크메이트를 바로 허용했습니다. ${bestMove.san}처럼 킹의 안전을 지키는 수가 필요했습니다.`;
   else if (isBest) message = explainRecommendedMove(playedMove, after);
+  else if (bestAfter.isCheckmate()) message = `${bestMove.san}으로 끝낼 수 있었던 체크메이트 기회를 놓쳤습니다.`;
+  else if (replyThreat?.captured && replyThreat.to === playedMove.to) message = `${replyThreat.san}으로 방금 움직인 ${NAMES_KO[playedMove.piece]}이/가 잡힐 수 있습니다. ${bestMove.san}이/가 더 안전했습니다.`;
+  else if (bestMove.captured && !playedMove.captured) message = `${bestMove.san}으로 상대의 ${NAMES_KO[bestMove.captured]}을/를 잡을 기회를 놓쳤습니다.`;
+  else if (bestMove.flags?.includes('k') || bestMove.flags?.includes('q')) message = `${bestMove.san} 캐슬링으로 킹을 보호하는 편이 더 안전했습니다.`;
+  else if (bestMove.san.includes('+') && !playedMove.san.includes('+')) message = `${bestMove.san} 체크로 상대의 응수를 먼저 강제할 수 있었습니다.`;
   else if (playedMove.captured && scoreLoss >= 1.8) message = `기물을 잡았지만 상대의 반격이 더 강합니다. ${bestMove.san}을/를 먼저 살펴보세요.`;
   else message = `${bestMove.san}이/가 더 안정적인 후보수였습니다. 상대의 체크·잡기·위협 순서로 다시 확인해 보세요.`;
+
+  const details = [];
+  if (!isBest) details.push(`추천 이유: ${recommendedReason}`);
+  if (!isBest && scoreLoss >= 0.8 && scoreLoss < MATE_SCORE / 2) {
+    details.push(`후보수 비교: 기물 가치 기준 약 ${scoreLoss.toFixed(1)}점 차이가 납니다.`);
+  }
+  if (!isBest && !avoidableMate && replyThreat?.captured) {
+    details.push(`상대의 강한 대응: ${replyThreat.san}으로 ${NAMES_KO[replyThreat.captured]}을/를 잡을 수 있습니다.`);
+  }
 
   return {
     ply:null,
@@ -319,6 +349,7 @@ export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 }
     severity,
     label,
     message,
+    details,
     scoreLoss:Number(scoreLoss.toFixed(2)),
     depth:analysis.depth,
   };

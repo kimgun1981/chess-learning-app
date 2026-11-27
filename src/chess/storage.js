@@ -5,8 +5,10 @@ export const STORAGE_KEYS = {
   preferences: 'chess-classroom-preferences-v1',
   lessons: 'chess-classroom-lessons-v1',
   lessonPerformance: 'chess-classroom-lesson-performance-v1',
+  dailyReview: 'chess-classroom-daily-review-v1',
   stats: 'chess-classroom-stats-v1',
   recordedGames: 'chess-classroom-recorded-games-v1',
+  gameArchive: 'chess-classroom-game-archive-v1',
 };
 
 export const DEFAULT_ACCESSIBILITY = {
@@ -90,7 +92,55 @@ export function resetLearningProgress() {
   try {
     getStorage()?.removeItem(STORAGE_KEYS.lessons);
     getStorage()?.removeItem(STORAGE_KEYS.lessonPerformance);
+    getStorage()?.removeItem(STORAGE_KEYS.dailyReview);
   } catch { /* storage may be unavailable */ }
+}
+
+export function localDateKey(timestamp = Date.now()) {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function rotateByDay(items, dateKey) {
+  if (items.length < 2) return items;
+  const seed = Number(dateKey.replaceAll('-', '')) || 0;
+  const offset = seed % items.length;
+  return [...items.slice(offset), ...items.slice(0, offset)];
+}
+
+export function getOrCreateDailyReviewPlan(allLessonIds, completedIds, performance, timestamp = Date.now()) {
+  const validIds = [...new Set(allLessonIds.filter(id => Number.isInteger(id) && id > 0))];
+  const validIdSet = new Set(validIds);
+  const date = localDateKey(timestamp);
+  const stored = loadJSON(STORAGE_KEYS.dailyReview, null);
+  const storedLessonIds = Array.isArray(stored?.lessonIds) ? [...new Set(stored.lessonIds)] : [];
+  if (
+    stored?.date === date &&
+    storedLessonIds.length === stored.lessonIds.length &&
+    storedLessonIds.length > 0 &&
+    storedLessonIds.length <= 5 &&
+    storedLessonIds.every(id => validIdSet.has(id))
+  ) {
+    return storedLessonIds;
+  }
+
+  const completed = new Set(completedIds);
+  const weak = validIds
+    .filter(id => performance[id]?.mistakes > 0 && performance[id]?.masteryStreak < 2)
+    .sort((a, b) => (
+      (performance[b]?.mistakes ?? 0) - (performance[a]?.mistakes ?? 0) ||
+      (performance[a]?.lastAttemptAt ?? 0) - (performance[b]?.lastAttemptAt ?? 0)
+    ));
+  const weakSet = new Set(weak);
+  const incomplete = rotateByDay(validIds.filter(id => !completed.has(id) && !weakSet.has(id)), date);
+  const remaining = rotateByDay(validIds.filter(id => completed.has(id) && !weakSet.has(id)), date);
+  const lessonIds = [...new Set([...weak, ...incomplete, ...remaining])].slice(0, 5);
+  saveJSON(STORAGE_KEYS.dailyReview, { date, lessonIds });
+  return lessonIds;
 }
 
 export function loadPreferences() {
@@ -133,6 +183,7 @@ export function loadLessonPerformance() {
       correct,
       masteryStreak:Math.max(0, Math.min(9, Math.floor(Number(value.masteryStreak) || 0))),
       lastAttemptAt:Number.isFinite(Number(value.lastAttemptAt)) ? Number(value.lastAttemptAt) : 0,
+      lastCorrectAt:Number.isFinite(Number(value.lastCorrectAt)) ? Number(value.lastCorrectAt) : 0,
     };
   }
   return safe;
@@ -142,13 +193,15 @@ export function recordLessonAttempt(lessonId, isCorrect) {
   const id = Number(lessonId);
   if (!Number.isInteger(id) || id <= 0) return loadLessonPerformance();
   const performance = loadLessonPerformance();
-  const previous = performance[id] ?? { attempts:0, mistakes:0, correct:0, masteryStreak:0, lastAttemptAt:0 };
+  const previous = performance[id] ?? { attempts:0, mistakes:0, correct:0, masteryStreak:0, lastAttemptAt:0, lastCorrectAt:0 };
+  const attemptedAt = Date.now();
   performance[id] = {
     attempts:previous.attempts + 1,
     mistakes:previous.mistakes + (isCorrect ? 0 : 1),
     correct:previous.correct + (isCorrect ? 1 : 0),
     masteryStreak:isCorrect ? previous.masteryStreak + 1 : 0,
-    lastAttemptAt:Date.now(),
+    lastAttemptAt:attemptedAt,
+    lastCorrectAt:isCorrect ? attemptedAt : previous.lastCorrectAt,
   };
   saveJSON(STORAGE_KEYS.lessonPerformance, performance);
   return performance;
@@ -192,4 +245,47 @@ export function loadSavedGame() {
     boardView:stored.boardView === 'b' ? 'b' : 'w',
     gameId:typeof stored.gameId === 'string' && stored.gameId ? stored.gameId : null,
   };
+}
+
+function normalizeArchivedGame(entry) {
+  if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !entry.id) return null;
+  if (!Array.isArray(entry.moveSANs) || entry.moveSANs.length === 0 || entry.moveSANs.length > 1000) return null;
+  const replay = new Chess();
+  try {
+    for (const san of entry.moveSANs) {
+      if (typeof san !== 'string') return null;
+      replay.move(san);
+    }
+  } catch {
+    return null;
+  }
+  return {
+    id:entry.id,
+    mode:entry.mode === 'human' ? 'human' : 'ai',
+    difficulty:['easy', 'medium', 'hard'].includes(entry.difficulty) ? entry.difficulty : 'medium',
+    timeControl:Math.max(0, Math.floor(Number(entry.timeControl) || 0)),
+    moveSANs:[...entry.moveSANs],
+    result:typeof entry.result === 'string' && entry.result ? entry.result.slice(0, 40) : '대국 종료',
+    endedAt:Number.isFinite(Number(entry.endedAt)) ? Number(entry.endedAt) : Date.now(),
+    boardView:entry.boardView === 'b' ? 'b' : 'w',
+  };
+}
+
+export function loadGameArchive() {
+  const stored = loadJSON(STORAGE_KEYS.gameArchive, []);
+  if (!Array.isArray(stored)) return [];
+  return stored.map(normalizeArchivedGame).filter(Boolean).slice(-20);
+}
+
+export function recordGameArchive(entry) {
+  const normalized = normalizeArchivedGame(entry);
+  const archive = loadGameArchive();
+  if (!normalized || archive.some(game => game.id === normalized.id)) return archive;
+  const updated = [...archive, normalized].slice(-20);
+  saveJSON(STORAGE_KEYS.gameArchive, updated);
+  return updated;
+}
+
+export function clearGameArchive() {
+  try { getStorage()?.removeItem(STORAGE_KEYS.gameArchive); } catch { /* storage may be unavailable */ }
 }

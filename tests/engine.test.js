@@ -93,3 +93,13 @@ test('복기 분석은 상대의 즉시 체크메이트를 허용한 수를 별�
   assert.equal(analysis.severity, 'blunder');
   assert.match(analysis.message, /Qh4# 체크메이트/);
 });
+
+test('복기 분석은 잡을 수 있었던 기물과 후보수의 구체적인 이유를 설명한다', () => {
+  const game = new Chess('3rk3/8/8/8/3Q4/8/8/4K3 b - - 0 1');
+  const analysis = analyzeMoveChoice(game, 'Kf7', { timeMs:150, maxDepth:2 });
+
+  assert.equal(analysis.recommended.san, 'Rxd4');
+  assert.match(analysis.message, /퀸.*잡을 기회/);
+  assert.ok(analysis.details.some(detail => detail.startsWith('추천 이유:')));
+  assert.ok(analysis.details.some(detail => detail.startsWith('후보수 비교:')));
+});

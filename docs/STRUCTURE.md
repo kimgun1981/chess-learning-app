@@ -21,7 +21,7 @@ chess-learning-app/
 │   └── app-icon.svg         ← 앱 아이콘 원본 자산
 │
 ├── src/
-│   ├── main.jsx             ← React 진입점 + 서비스 워커 등록
+│   ├── main.jsx             ← React 진입점 + 서비스 워커·새 버전 확인
 │   ├── App.jsx              ← 화면 전환·게임 상태·타이머를 조정하는 메인 컴포넌트
 │   ├── index.css            ← 전역 CSS, 반응형 화면, 아이폰 안전 영역
 │   │
@@ -39,6 +39,8 @@ chess-learning-app/
 │       ├── GameUi.jsx          ← 플레이어 카드·승격·게임 종료 화면
 │       ├── LearningScreens.jsx ← 메뉴·설정·학습 목록·학습 실습 화면
 │       ├── GameReview.jsx      ← 종료 대국 수순별 경량 분석 화면
+│       ├── GameArchive.jsx     ← 최근 20경기 목록·재복기 화면
+│       ├── PwaUpdateBanner.jsx ← 새 버전 업데이트 알림
 │       └── MoveHistory.jsx     ← SAN 기보 목록
 │
 ├── tests/
@@ -85,6 +87,9 @@ App.jsx
     │   ├── soundEnabled      효과음 사용 여부
     │   ├── savedGame         이어하기용 로컬 저장 정보
     │   ├── lessonIndex       현재 체스 학습 단계
+    │   ├── lessonSequence    오늘의 문제 등 현재 학습 순서
+    │   ├── gameArchive       최근 20경기 기기 내 기록
+    │   ├── reviewTarget      현재 복기 중인 실시간/보관 대국
     │   ├── accessibility     큰 글자·기물·고대비·움직임 줄이기 설정
     │   ├── showHistory       2인용 기보 펼침 여부
     │   └── pgnStatus         기보 복사·저장 결과 안내
@@ -104,6 +109,7 @@ App.jsx
     │   ├── Chess clock        Date.now() 기반 밀리초 실제 경과 시간 계산
     │   ├── 자동 저장          수·남은 밀리초·보드 방향을 브라우저에 저장
     │   ├── 통계 기록          한 게임을 한 번만 승패 통계에 반영
+    │   ├── 최근 대국 보관     종료 기보 중복 방지·20경기 제한
     │   ├── 효과음·진동        착수·체크·시간 경고·종료 알림
     │   └── Wake Lock          2인용 대국 중 화면 꺼짐 방지 요청
     │
@@ -116,6 +122,7 @@ App.jsx
     │   ├── resumeGame         자동 저장된 게임 불러오기
     │   ├── copyPgn            기보를 클립보드에 복사
     │   ├── downloadPgn        .pgn 파일로 저장
+    │   ├── openArchivedReview 보관한 기보를 복기 화면으로 열기
     │   ├── handleModeSelect   모드 선택 → 다음 화면 이동
     │   └── goMenu             메인 메뉴로 복귀
     │
@@ -128,15 +135,17 @@ chess/
 ├── engine.js     AI 평가·반복 깊이 탐색·힌트와 복기 분석
 ├── lessons.js    36개 FEN 문제·정답 배열·목표·정답/오답 설명
 ├── rules.js      밀리초 타이머·시간패 판정·승패 통계 변환
-├── storage.js    값 검증 후 설정·학습 성과·게임 localStorage 읽기/쓰기
+├── storage.js    값 검증 후 오늘의 문제·최근 20경기·설정·학습 성과 저장
 ├── audio.js      Web Audio 효과음·Vibration API 호출
 └── pgn.js        chess.js를 이용한 표준 PGN 문자열 생성
 
 components/
-├── LearningScreens.jsx  접근성 설정·학습 진행도·미완료/오답 복습·다시 풀기
+├── LearningScreens.jsx  접근성 설정·오늘의 5문제·미완료/오답 복습·다시 풀기
 ├── ChessBoard.jsx       좌표·선택·합법수·최근 수·힌트·체크 표시와 화면 읽기 지원
 ├── GameUi.jsx           플레이어 카드·승격·게임 결과
 ├── GameReview.jsx       종료 대국 수순 이동·평가·추천 후보수
+├── GameArchive.jsx      최근 20경기 목록·과거 기보 재복기
+├── PwaUpdateBanner.jsx  새 버전 감지 알림·새로고침
 └── MoveHistory.jsx      SAN 착수 기록
 ```
 
@@ -175,6 +184,7 @@ handleSquareClick(sq)
     └─ main.jsx → sw.js 등록
                     │
                     ├─ HTML·빌드 파일·아이콘 캐시
+                    ├─ 새 배포 파일 비교 → 업데이트 알림
                     └─ 다음 접속 때 네트워크 실패 시 캐시 사용
 ```
 
@@ -192,10 +202,11 @@ handleSquareClick(sq)
 - 추천 후보수와 체크메이트 탐지 확인
 - 36단계 학습 문제의 FEN과 모든 정답이 유효한지 확인
 - 복기 분석이 놓친 체크메이트와 즉시 허용한 체크메이트를 구분하는지 확인
+- 오늘의 5문제 우선순위·날짜 고정과 최근 대국 20건 제한 확인
 - 밀리초 시계와 승패·무승부 판정 확인
 - 접근성·학습 성과 저장값 검증과 중복 통계 방지 확인
 - PGN 형식과 결과값 확인
-- 홈 화면 설치 정보와 서비스 워커 구성 확인
+- 홈 화면 설치 정보와 서비스 워커·업데이트 알림 구성 확인
 
 `npm run lint`, `npm test`, `npm run build`를 배포 전 기본 검증 순서로 사용합니다.
 

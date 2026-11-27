@@ -22,9 +22,15 @@ test('아이폰 홈 화면 설치에 필요한 설정과 아이콘을 제공한�
 test('서비스워커가 앱 화면과 새 배포 파일을 오프라인 저장하도록 구성된다', () => {
   const serviceWorker = readProjectFile('public/sw.js');
   const main = readProjectFile('src/main.jsx');
+  const updateBanner = readProjectFile('src/components/PwaUpdateBanner.jsx');
 
   assert.match(main, /serviceWorker/);
   assert.match(serviceWorker, /cacheAppShell/);
   assert.match(serviceWorker, /networkFirst/);
   assert.match(serviceWorker, /request\.mode === 'navigate'/);
+  assert.match(serviceWorker, /CACHE_NAME = .*v6/);
+  assert.match(main, /cache:'no-store'/);
+  assert.match(main, /chess-app-update-ready/);
+  assert.match(updateBanner, /새 버전이 준비되었습니다/);
+  assert.match(updateBanner, /지금 업데이트/);
 });

@@ -12,6 +12,8 @@ import {
 import { LESSONS } from '../chess/lessons.js';
 import {
   STORAGE_KEYS,
+  getOrCreateDailyReviewPlan,
+  localDateKey,
   loadLessonPerformance,
   loadLessonProgress,
   recordLessonAttempt,
@@ -20,7 +22,7 @@ import {
 } from '../chess/storage.js';
 import { PromotionModal } from './GameUi.jsx';
 
-export function ModeSelect({ onSelect, onResume, hasSavedGame, completedLessons, stats, onOpenAccessibility }) {
+export function ModeSelect({ onSelect, onResume, hasSavedGame, completedLessons, stats, onOpenAccessibility, onOpenArchive, archivedGames }) {
   return (
     <div className="app-screen safe-page bg-slate-950 flex flex-col items-center justify-start sm:justify-center gap-5 sm:gap-8 px-4 py-6">
       <div className="text-center">
@@ -65,12 +67,20 @@ export function ModeSelect({ onSelect, onResume, hasSavedGame, completedLessons,
           <p className="text-xs text-emerald-300 mt-3">{stats.humanGames}경기 · 백 {stats.whiteWins}승 · 흑 {stats.blackWins}승 · 무 {stats.humanDraws}</p>
         </button>
       </div>
-      <button
-        onClick={onOpenAccessibility}
-        className="min-h-11 px-5 rounded-xl border border-slate-700 bg-slate-900 text-sm font-bold text-slate-300 hover:border-sky-500 hover:text-white"
-      >
-        보기·접근성 설정
-      </button>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button
+          onClick={onOpenArchive}
+          className="min-h-11 px-5 rounded-xl border border-slate-700 bg-slate-900 text-sm font-bold text-sky-300 hover:border-sky-500 hover:text-white"
+        >
+          최근 대국 {archivedGames > 0 ? `(${archivedGames})` : ''}
+        </button>
+        <button
+          onClick={onOpenAccessibility}
+          className="min-h-11 px-5 rounded-xl border border-slate-700 bg-slate-900 text-sm font-bold text-slate-300 hover:border-sky-500 hover:text-white"
+        >
+          보기·접근성 설정
+        </button>
+      </div>
     </div>
   );
 }
@@ -179,13 +189,26 @@ export function LessonSelect({ onSelect, onBack }) {
     loadLessonProgress().filter(id => LESSONS.some(lesson => lesson.id === id)),
   ));
   const [performance, setPerformance] = useState(loadLessonPerformance);
-  const [filter, setFilter] = useState('all');
+  const [dailyPlan, setDailyPlan] = useState(() => getOrCreateDailyReviewPlan(
+    LESSONS.map(lesson => lesson.id),
+    [...completed],
+    performance,
+  ));
+  const [filter, setFilter] = useState('daily');
+  const today = localDateKey();
   const weakLessons = LESSONS
     .filter(lesson => performance[lesson.id]?.mistakes > 0 && performance[lesson.id]?.masteryStreak < 2)
     .sort((a, b) => performance[b.id].mistakes - performance[a.id].mistakes);
+  const dailyLessons = dailyPlan
+    .map(id => LESSONS.find(lesson => lesson.id === id))
+    .filter(Boolean);
+  const dailyCompleted = dailyLessons.filter(lesson => (
+    performance[lesson.id]?.lastCorrectAt > 0 && localDateKey(performance[lesson.id].lastCorrectAt) === today
+  )).length;
   const lessons = filter === 'incomplete'
     ? LESSONS.filter(lesson => !completed.has(lesson.id))
-    : filter === 'weak' ? weakLessons : LESSONS;
+    : filter === 'weak' ? weakLessons
+      : filter === 'daily' ? dailyLessons : LESSONS;
   const percentage = Math.round((completed.size / LESSONS.length) * 100);
 
   function resetProgress() {
@@ -193,7 +216,8 @@ export function LessonSelect({ onSelect, onBack }) {
     resetLearningProgress();
     setCompleted(new Set());
     setPerformance({});
-    setFilter('all');
+    setDailyPlan(getOrCreateDailyReviewPlan(LESSONS.map(lesson => lesson.id), [], {}));
+    setFilter('daily');
   }
 
   return (
@@ -210,6 +234,12 @@ export function LessonSelect({ onSelect, onBack }) {
         <div className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all" style={{ width:`${percentage}%` }} />
       </div>
       <div className="w-full max-w-3xl flex flex-wrap items-center gap-2 mb-4">
+        <button
+          onClick={() => setFilter(filter === 'daily' ? 'all' : 'daily')}
+          className={`min-h-11 px-4 rounded-xl text-sm font-bold border ${filter === 'daily' ? 'bg-sky-700 border-sky-500 text-white' : 'bg-slate-800 border-slate-700 text-sky-300'}`}
+        >
+          오늘의 5문제 {dailyCompleted}/{dailyLessons.length}
+        </button>
         <button
           onClick={() => setFilter(filter === 'incomplete' ? 'all' : 'incomplete')}
           className={`min-h-11 px-4 rounded-xl text-sm font-bold border ${filter === 'incomplete' ? 'bg-amber-600 border-amber-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-300'}`}
@@ -236,19 +266,20 @@ export function LessonSelect({ onSelect, onBack }) {
             const done = completed.has(lesson.id);
             const record = performance[lesson.id];
             const needsReview = record?.mistakes > 0 && record?.masteryStreak < 2;
+            const completedToday = record?.lastCorrectAt > 0 && localDateKey(record.lastCorrectAt) === today;
             return (
               <button
                 key={lesson.id}
-                onClick={() => onSelect(index)}
-                className={`min-h-20 rounded-xl border-2 p-4 text-left transition-all ${done ? 'bg-emerald-950/50 border-emerald-600' : 'bg-slate-800 border-slate-700 hover:border-amber-400'}`}
+                onClick={() => onSelect(index, lessons.map(item => item.id))}
+                className={`min-h-20 rounded-xl border-2 p-4 text-left transition-all ${filter === 'daily' && completedToday ? 'bg-sky-950/50 border-sky-600' : done ? 'bg-emerald-950/50 border-emerald-600' : 'bg-slate-800 border-slate-700 hover:border-amber-400'}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs text-slate-400">{lesson.id}단계 · {lesson.level}</p>
                     <p className="font-bold text-white mt-1">{lesson.title}</p>
                   </div>
-                  <span className={`text-sm font-bold ${needsReview ? 'text-rose-300' : done ? 'text-emerald-400' : 'text-slate-500'}`}>
-                    {needsReview ? `복습 권장 · 오답 ${record.mistakes}` : done ? '완료' : '시작'}
+                  <span className={`text-sm font-bold ${filter === 'daily' && completedToday ? 'text-sky-300' : needsReview ? 'text-rose-300' : done ? 'text-emerald-400' : 'text-slate-500'}`}>
+                    {filter === 'daily' && completedToday ? '오늘 완료' : needsReview ? `복습 권장 · 오답 ${record.mistakes}` : done ? '완료' : '시작'}
                   </span>
                 </div>
               </button>
@@ -260,7 +291,7 @@ export function LessonSelect({ onSelect, onBack }) {
   );
 }
 
-export function LessonPractice({ lesson, onBack, onNext }) {
+export function LessonPractice({ lesson, onBack, onNext, hasNext = lesson.id < LESSONS.length }) {
   const initialFen = lesson.fen === 'start' ? new Chess().fen() : lesson.fen;
   const [fen, setFen] = useState(initialFen);
   const [selected, setSelected] = useState(null);
@@ -361,7 +392,7 @@ export function LessonPractice({ lesson, onBack, onNext }) {
             <button onClick={resetLesson} className="min-h-12 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold text-sm">다시 풀기</button>
             {completed && (
               <button onClick={onNext} className="flex-1 min-h-12 rounded-xl bg-amber-600 hover:bg-amber-500 font-bold">
-                {lesson.id === LESSONS.length ? '학습 목록으로' : '다음 단계로 →'}
+                {hasNext ? '다음 문제로 →' : '학습 목록으로'}
               </button>
             )}
           </div>
