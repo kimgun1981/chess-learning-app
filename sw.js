@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'chess-classroom-'
-const CACHE_NAME = `${CACHE_PREFIX}v6`
+const CACHE_NAME = `${CACHE_PREFIX}92240bfd6fefc7e5`
 const APP_ROOT = new URL('./', self.registration.scope).href
 const CORE_FILES = [
   APP_ROOT,
@@ -54,7 +54,11 @@ async function cacheAppShell() {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(cacheAppShell().then(() => self.skipWaiting()))
+  event.waitUntil(cacheAppShell())
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'APPLY_UPDATE') event.waitUntil(self.skipWaiting())
 })
 
 self.addEventListener('activate', (event) => {
@@ -136,5 +140,9 @@ self.addEventListener('fetch', (event) => {
     !url.pathname.startsWith(new URL(APP_ROOT).pathname)
   ) return
 
-  event.respondWith(networkFirst(request))
+  if (request.mode === 'navigate' || url.pathname === new URL(APP_ROOT).pathname) {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache => (await cache.match(APP_ROOT)) || networkFirst(request)))
+  } else {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache => (await cache.match(request)) || networkFirst(request)))
+  }
 })
