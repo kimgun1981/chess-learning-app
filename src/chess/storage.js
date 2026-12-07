@@ -117,12 +117,12 @@ export function getOrCreateDailyReviewPlan(allLessonIds, completedIds, performan
   const validIdSet = new Set(validIds);
   const date = localDateKey(timestamp);
   const stored = loadJSON(STORAGE_KEYS.dailyReview, null);
-  const storedLessonIds = Array.isArray(stored?.lessonIds) ? [...new Set(stored.lessonIds)] : [];
+  const storedLessonIds = stored?.lessonIds;
   if (
     stored?.date === date &&
-    storedLessonIds.length === stored.lessonIds.length &&
-    storedLessonIds.length > 0 &&
-    storedLessonIds.length <= 5 &&
+    Array.isArray(storedLessonIds) &&
+    storedLessonIds.length === Math.min(5, validIds.length) &&
+    new Set(storedLessonIds).size === storedLessonIds.length &&
     storedLessonIds.every(id => validIdSet.has(id))
   ) {
     return storedLessonIds;

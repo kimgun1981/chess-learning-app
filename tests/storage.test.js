@@ -169,6 +169,25 @@ test('오늘의 맞춤 문제는 취약 문제를 우선해 5개를 고르고 �
   assert.equal(loadJSON(STORAGE_KEYS.dailyReview, null).date, '2026-11-27');
 });
 
+test('손상된 오늘의 문제만 다시 만들고 완료 기록과 오답 기록을 보존한다', () => {
+  const date = localDateKey();
+  const completed = [2];
+  const performance = { 2:{ mistakes:1, masteryStreak:0 } };
+  saveJSON(STORAGE_KEYS.lessons, completed);
+  saveJSON(STORAGE_KEYS.lessonPerformance, performance);
+  const ids = [1, 2, 3, 4, 5, 6];
+  for (const lessonIds of [undefined, null, '오류', [2], [2, 2, 3, 4, 5], [1, 2, 3, 4, 99]]) {
+    saveJSON(STORAGE_KEYS.dailyReview, { date, lessonIds });
+    const repaired = getOrCreateDailyReviewPlan(ids, completed, performance);
+    assert.equal(new Set(repaired).size, 5);
+    assert.equal(repaired[0], 2);
+    assert.ok(repaired.every(id => ids.includes(id)));
+    assert.deepEqual(loadJSON(STORAGE_KEYS.dailyReview), { date, lessonIds:repaired });
+    assert.deepEqual(loadJSON(STORAGE_KEYS.lessons), completed);
+    assert.deepEqual(loadJSON(STORAGE_KEYS.lessonPerformance), performance);
+  }
+});
+
 test('최근 대국은 유효한 기보 20개만 보관하고 같은 경기를 중복 저장하지 않는다', () => {
   for (let index = 0; index < 22; index += 1) {
     recordGameArchive({
