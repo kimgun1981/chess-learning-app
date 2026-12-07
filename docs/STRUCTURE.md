@@ -34,10 +34,18 @@ chess-learning-app/
 │   │   ├── audio.js         ← 효과음과 기기 진동
 │   │   └── pgn.js           ← PGN 생성과 파일 저장
 │   │
+│   ├── hooks/               ← 상태·접근성 커스텀 훅
+│   │   ├── useChessClock.js ← 2인용 밀리초 타이머·시간 경고·Wake Lock
+│   │   └── useFocusTrap.js  ← 모달 키보드 포커스 트랩·Escape 닫기
+│   │
 │   └── components/
-│       ├── ChessBoard.jsx      ← 체스판과 칸·기물 렌더링
-│       ├── GameUi.jsx          ← 플레이어 카드·승격·게임 종료 화면
-│       ├── LearningScreens.jsx ← 메뉴·설정·학습 목록·학습 실습 화면
+│       ├── AppHeader.jsx       ← 공통 상단 네비게이션 헤더
+│       ├── ConfirmDialog.jsx   ← 다크 테마 인앱 확인 모달
+│       ├── ChessBoard.jsx      ← 순수 8×8 체스판·좌표·이동/포획 표시
+│       ├── GameUi.jsx          ← 플레이어 카드·승격·종료·상태 배너·PGN 버튼
+│       ├── AiGameScreen.jsx    ← 1인용 AI 연습 대국 화면
+│       ├── TwoPlayerScreen.jsx ← 2인용 대국(세로·가로모드 대응) 화면
+│       ├── LearningScreens.jsx ← 메뉴·접근성 미리보기·학습 목록·실습 화면
 │       ├── GameReview.jsx      ← 종료 대국 수순별 경량 분석 화면
 │       ├── GameArchive.jsx     ← 최근 20경기 목록·재복기 화면
 │       ├── PwaUpdateBanner.jsx ← 새 버전 업데이트 알림

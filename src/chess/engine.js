@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { NAMES_KO, PIECE_VALUES } from './config.js';
+import { NAMES_KO, PIECE_VALUES, withJosa } from './config.js';
 
 const MATE_SCORE = 100000;
 
@@ -245,7 +245,7 @@ export function getAIMove(game, difficulty) {
 function explainRecommendedMove(move, after) {
   if (after.isCheckmate()) return '상대 킹이 피할 수 없는 체크메이트입니다.';
   if (move.flags?.includes('k') || move.flags?.includes('q')) return '킹을 보호하고 룩을 활성화하는 캐슬링입니다.';
-  if (move.captured) return `상대의 ${NAMES_KO[move.captured]}을/를 잡아 기물 점수에서 이득을 얻는 수입니다.`;
+  if (move.captured) return `상대의 ${withJosa(NAMES_KO[move.captured], '을/를')} 잡아 기물 점수에서 이득을 얻는 수입니다.`;
   if (after.isCheck()) return '상대 킹에게 체크를 걸어 응수를 강제합니다.';
   if (['d4','d5','e4','e5'].includes(move.to)) return '중앙을 차지해 기물이 움직일 공간을 넓히는 수입니다.';
   if (['n','b'].includes(move.piece) && ['1','8'].includes(move.from[1])) return '나이트나 비숍을 첫자리에서 꺼내 공격과 방어에 참여시키는 수입니다.';
@@ -324,13 +324,13 @@ export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 }
   if (after.isCheckmate()) message = '체크메이트를 완성한 결정적인 수입니다.';
   else if (avoidableMate) message = `${replyMate.san} 체크메이트를 바로 허용했습니다. ${bestMove.san}처럼 킹의 안전을 지키는 수가 필요했습니다.`;
   else if (isBest) message = explainRecommendedMove(playedMove, after);
-  else if (bestAfter.isCheckmate()) message = `${bestMove.san}으로 끝낼 수 있었던 체크메이트 기회를 놓쳤습니다.`;
-  else if (replyThreat?.captured && replyThreat.to === playedMove.to) message = `${replyThreat.san}으로 방금 움직인 ${NAMES_KO[playedMove.piece]}이/가 잡힐 수 있습니다. ${bestMove.san}이/가 더 안전했습니다.`;
-  else if (bestMove.captured && !playedMove.captured) message = `${bestMove.san}으로 상대의 ${NAMES_KO[bestMove.captured]}을/를 잡을 기회를 놓쳤습니다.`;
+  else if (bestAfter.isCheckmate()) message = `${withJosa(bestMove.san, '으로/로')} 끝낼 수 있었던 체크메이트 기회를 놓쳤습니다.`;
+  else if (replyThreat?.captured && replyThreat.to === playedMove.to) message = `${withJosa(replyThreat.san, '으로/로')} 방금 움직인 ${withJosa(NAMES_KO[playedMove.piece], '이/가')} 잡힐 수 있습니다. ${withJosa(bestMove.san, '이/가')} 더 안전했습니다.`;
+  else if (bestMove.captured && !playedMove.captured) message = `${withJosa(bestMove.san, '으로/로')} 상대의 ${withJosa(NAMES_KO[bestMove.captured], '을/를')} 잡을 기회를 놓쳤습니다.`;
   else if (bestMove.flags?.includes('k') || bestMove.flags?.includes('q')) message = `${bestMove.san} 캐슬링으로 킹을 보호하는 편이 더 안전했습니다.`;
   else if (bestMove.san.includes('+') && !playedMove.san.includes('+')) message = `${bestMove.san} 체크로 상대의 응수를 먼저 강제할 수 있었습니다.`;
-  else if (playedMove.captured && scoreLoss >= 1.8) message = `기물을 잡았지만 상대의 반격이 더 강합니다. ${bestMove.san}을/를 먼저 살펴보세요.`;
-  else message = `${bestMove.san}이/가 더 안정적인 후보수였습니다. 상대의 체크·잡기·위협 순서로 다시 확인해 보세요.`;
+  else if (playedMove.captured && scoreLoss >= 1.8) message = `기물을 잡았지만 상대의 반격이 더 강합니다. ${withJosa(bestMove.san, '을/를')} 먼저 살펴보세요.`;
+  else message = `${withJosa(bestMove.san, '이/가')} 더 안정적인 후보수였습니다. 상대의 체크·잡기·위협 순서로 다시 확인해 보세요.`;
 
   const details = [];
   if (!isBest) details.push(`추천 이유: ${recommendedReason}`);
@@ -338,7 +338,7 @@ export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 }
     details.push(`후보수 비교: 기물 가치 기준 약 ${scoreLoss.toFixed(1)}점 차이가 납니다.`);
   }
   if (!isBest && !avoidableMate && replyThreat?.captured) {
-    details.push(`상대의 강한 대응: ${replyThreat.san}으로 ${NAMES_KO[replyThreat.captured]}을/를 잡을 수 있습니다.`);
+    details.push(`상대의 강한 대응: ${withJosa(replyThreat.san, '으로/로')} ${withJosa(NAMES_KO[replyThreat.captured], '을/를')} 잡을 수 있습니다.`);
   }
 
   return {
@@ -358,15 +358,15 @@ export function analyzeMoveChoice(game, playedSan, { timeMs = 55, maxDepth = 2 }
 export function getCommentary(move, game) {
   if (!move) return '';
   const name = NAMES_KO[move.piece];
-  if (game.isCheckmate()) return `체크메이트! AI의 ${name}이/가 결정적인 수를 완성했습니다.`;
-  if (game.isCheck()) return `체크! AI의 ${name}이/가 킹을 위협합니다. 반드시 피하세요.`;
+  if (game.isCheckmate()) return `체크메이트! AI의 ${withJosa(name, '이/가')} 결정적인 수를 완성했습니다.`;
+  if (game.isCheck()) return `체크! AI의 ${withJosa(name, '이/가')} 킹을 위협합니다. 반드시 피하세요.`;
   if (move.flags?.includes('e')) return '앙파상(En Passant)! 폰만 사용하는 특수 잡기 기술입니다.';
   if (move.flags?.includes('k')) return 'AI가 킹사이드 캐슬링으로 킹을 보호했습니다.';
   if (move.flags?.includes('q')) return 'AI가 퀸사이드 캐슬링으로 킹을 보호하고 룩을 활성화했습니다.';
-  if (move.captured) return `AI의 ${name}이/가 당신의 ${NAMES_KO[move.captured]}을/를 잡았습니다.`;
-  if (['d4','d5','e4','e5'].includes(move.to)) return `AI가 중앙 ${move.to}을/를 장악하는 수를 뒀습니다.`;
-  if (['n','b'].includes(move.piece) && move.from[1] === '8') return `AI가 ${name}을/를 전개해 공격과 방어에 참여시켰습니다.`;
-  return `AI가 ${name}을/를 ${move.from} → ${move.to}으로 이동했습니다. 공격받는 기물과 빈틈을 확인하세요.`;
+  if (move.captured) return `AI의 ${withJosa(name, '이/가')} 당신의 ${withJosa(NAMES_KO[move.captured], '을/를')} 잡았습니다.`;
+  if (['d4','d5','e4','e5'].includes(move.to)) return `AI가 중앙 ${withJosa(move.to, '을/를')} 장악하는 수를 뒀습니다.`;
+  if (['n','b'].includes(move.piece) && move.from[1] === '8') return `AI가 ${withJosa(name, '을/를')} 전개해 공격과 방어에 참여시켰습니다.`;
+  return `AI가 ${withJosa(name, '을/를')} ${move.from} → ${withJosa(move.to, '으로/로')} 이동했습니다. 공격받는 기물과 빈틈을 확인하세요.`;
 }
 
 export function getTip(game, totalMoves) {
@@ -382,9 +382,9 @@ export function getTip(game, totalMoves) {
 export function getUserMoveFeedback(move, gameAfter) {
   if (gameAfter.isCheckmate()) return '훌륭합니다. 상대 킹이 피할 수 없는 체크메이트를 완성했습니다.';
   if (move.flags?.includes('k') || move.flags?.includes('q')) return '좋은 캐슬링입니다. 킹을 보호하고 룩을 활성화했습니다.';
-  if (move.captured) return `${NAMES_KO[move.captured]}을/를 잡았습니다. 이동한 ${NAMES_KO[move.piece]}이/가 다시 잡히지 않는지도 확인하세요.`;
+  if (move.captured) return `${withJosa(NAMES_KO[move.captured], '을/를')} 잡았습니다. 이동한 ${withJosa(NAMES_KO[move.piece], '이/가')} 다시 잡히지 않는지도 확인하세요.`;
   if (gameAfter.isCheck()) return '좋은 체크입니다. AI는 킹을 피하거나 공격을 막아야 합니다.';
   if (['d4','d5','e4','e5'].includes(move.to)) return '중앙으로 진출했습니다. 중앙을 장악하면 다른 기물의 이동이 편해집니다.';
-  if (['n','b'].includes(move.piece) && move.from[1] === '1') return `${NAMES_KO[move.piece]}을/를 전개했습니다. 현재 칸에서 중앙을 공격하는지 살펴보세요.`;
+  if (['n','b'].includes(move.piece) && move.from[1] === '1') return `${withJosa(NAMES_KO[move.piece], '을/를')} 전개했습니다. 현재 칸에서 중앙을 공격하는지 살펴보세요.`;
   return `${move.from} → ${move.to} 이동을 완료했습니다. AI의 다음 체크·잡기 수를 예상해보세요.`;
 }

@@ -1,55 +1,50 @@
 import { FILES, NAMES_KO, PIECE_CLASS, pieceGlyph } from '../chess/config.js';
-import { GameOverModal, PromotionModal } from './GameUi.jsx';
+
+const EMPTY_TARGETS = new Set();
 
 export function ChessBoard({
   board,
-  selectedSq,
-  legalTargets,
-  hint,
+  selectedSq = null,
+  legalTargets = EMPTY_TARGETS,
+  hint = null,
   lastMove = null,
-  kingCheckSq,
+  kingCheckSq = null,
   onSquareClick,
   flipped = false,
   rotateColor = null,
-  promotion,
-  onPromote,
-  game,
-  gameMode,
-  timedOut,
-  isOver,
-  onReset,
-  onMenu,
-  onReview,
-  canReview = false,
   readOnly = false,
   boardLabel = '체스판',
+  children = null,
 }) {
   const displayedRanks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const displayedFiles = flipped ? [...FILES].reverse() : FILES;
 
   return (
     <div className="relative w-full aspect-square">
-      <div role="grid" aria-label={boardLabel} className="grid grid-cols-8 grid-rows-8 w-full h-full rounded-xl overflow-hidden border-4 border-slate-700 shadow-2xl">
+      <div
+        role="grid"
+        aria-label={boardLabel}
+        className="chess-board-grid grid grid-cols-8 grid-rows-8 w-full h-full rounded-xl overflow-hidden border-4 border-slate-700 shadow-2xl"
+      >
         {displayedRanks.map((rank, rowIndex) => displayedFiles.map((file, columnIndex) => {
           const square = `${file}${rank}`;
           const piece = board[8 - rank][FILES.indexOf(file)];
           const isSelected = selectedSq === square;
           const isTarget = legalTargets.has(square);
+          const isCaptureTarget = isTarget && Boolean(piece);
           const isHint = hint?.from === square || hint?.to === square;
           const isLastMove = lastMove?.from === square || lastMove?.to === square;
           const isCheck = kingCheckSq === square;
           const isLight = (rowIndex + columnIndex) % 2 === 0;
-          const labelColor = isLight ? 'text-amber-700/70' : 'text-amber-100/70';
-          const farHalf = Boolean(rotateColor) && rowIndex < 4;
+          const coordColor = isLight ? 'board-coord-light' : 'board-coord-dark';
+
           let ring = '';
           if (isCheck) ring = 'ring-4 ring-inset ring-red-500 bg-red-400/30';
           else if (isSelected) ring = 'ring-4 ring-inset ring-sky-400 bg-sky-300/20';
-          else if (isHint) ring = 'ring-4 ring-inset ring-yellow-400 bg-yellow-200/20';
-          else if (isLastMove) ring = 'ring-4 ring-inset ring-emerald-400 bg-emerald-200/20';
 
           const stateLabel = [
             isSelected ? '선택됨' : '',
-            isTarget ? '이동 가능' : '',
+            isCaptureTarget ? '잡기 가능' : isTarget ? '이동 가능' : '',
             isLastMove ? '방금 이동한 칸' : '',
             isHint ? '추천 후보수' : '',
             isCheck ? '체크받은 킹' : '',
@@ -58,24 +53,43 @@ export function ChessBoard({
           return (
             <button
               key={square}
-              onClick={() => { if (!readOnly) onSquareClick(square); }}
+              type="button"
+              onClick={() => { if (!readOnly && onSquareClick) onSquareClick(square); }}
               aria-label={`${square} ${piece ? `${piece.color === 'w' ? '백' : '흑'} ${NAMES_KO[piece.type]}` : '빈 칸'}${stateLabel ? `, ${stateLabel}` : ''}`}
               aria-pressed={isSelected}
-              aria-disabled={readOnly}
+              data-last-move={isLastMove || undefined}
+              data-hint={isHint || undefined}
+              aria-disabled={readOnly || undefined}
               tabIndex={readOnly ? -1 : 0}
-              className={`board-square ${isLight ? 'light-square bg-amber-100' : 'dark-square bg-amber-700'} relative flex items-center justify-center h-full text-[clamp(1rem,5vw,3rem)] ${ring} ${readOnly ? '' : 'hover:brightness-110'} transition-all`}
+              className={`board-square ${isLight ? 'light-square' : 'dark-square'} relative flex items-center justify-center h-full ${ring} ${readOnly ? '' : 'hover:brightness-105'} transition-all`}
             >
               {columnIndex === 0 && (
-                <span
-                  style={farHalf ? { transform:'rotate(180deg)' } : undefined}
-                  className={`absolute top-0.5 left-0.5 text-[clamp(0.45rem,1.2vw,0.7rem)] font-mono font-bold leading-none ${labelColor}`}
-                >
+                <span aria-hidden="true" className={`board-coord ${coordColor} absolute top-0.5 left-1 font-mono font-bold select-none pointer-events-none`}>
                   {rank}
                 </span>
               )}
-              {rowIndex === 7 && <span className={`absolute bottom-0.5 right-0.5 text-[clamp(0.45rem,1.2vw,0.7rem)] font-mono font-bold leading-none ${labelColor}`}>{file}</span>}
+              {rowIndex === 7 && (
+                <span aria-hidden="true" className={`board-coord ${coordColor} absolute bottom-0.5 right-1 font-mono font-bold select-none pointer-events-none`}>
+                  {file}
+                </span>
+              )}
               {rotateColor && rowIndex === 0 && (
-                <span style={{ transform:'rotate(180deg)' }} className={`absolute top-0.5 right-0.5 text-[clamp(0.45rem,1.2vw,0.7rem)] font-mono font-bold leading-none ${labelColor}`}>{file}</span>
+                <span
+                  aria-hidden="true"
+                  style={{ transform:'rotate(180deg)' }}
+                  className={`board-coord ${coordColor} absolute top-0.5 right-1 font-mono font-bold select-none pointer-events-none`}
+                >
+                  {file}
+                </span>
+              )}
+              {rotateColor && columnIndex === 7 && (
+                <span
+                  aria-hidden="true"
+                  style={{ transform:'rotate(180deg)' }}
+                  className={`board-coord ${coordColor} absolute bottom-0.5 left-1 font-mono font-bold select-none pointer-events-none`}
+                >
+                  {rank}
+                </span>
               )}
               {piece && (
                 <span
@@ -85,13 +99,17 @@ export function ChessBoard({
                   {pieceGlyph(piece)}
                 </span>
               )}
-              {isTarget && <span className="absolute w-[28%] h-[28%] rounded-full bg-sky-500/70 shadow-[0_0_10px_rgba(14,165,233,0.8)] animate-pulse pointer-events-none" />}
+              {isTarget && !piece && (
+                <span className="absolute w-[26%] h-[26%] rounded-full bg-sky-500/80 shadow-[0_0_8px_rgba(14,165,233,0.75)] pointer-events-none" />
+              )}
+              {isCaptureTarget && (
+                <span className="absolute inset-[7%] rounded-full border-[3.5px] border-sky-400/90 shadow-[0_0_8px_rgba(56,189,248,0.65)] pointer-events-none" />
+              )}
             </button>
           );
         }))}
       </div>
-      {promotion && <PromotionModal color={promotion.color} rotated={promotion.color === rotateColor} onSelect={onPromote} />}
-      {isOver && <GameOverModal game={game} mode={gameMode} timedOut={timedOut} onReset={onReset} onMenu={onMenu} onReview={onReview} canReview={canReview} />}
+      {children}
     </div>
   );
 }

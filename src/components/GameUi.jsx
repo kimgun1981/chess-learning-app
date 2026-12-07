@@ -1,35 +1,60 @@
+import { useRef } from 'react';
 import { GLYPH, NAMES_KO, PIECE_VALUES, PIECE_CLASS, formatTime } from '../chess/config.js';
 import { getGameOutcome } from '../chess/rules.js';
+import { useFocusTrap } from '../hooks/useFocusTrap.js';
 
-export function PromotionModal({ color, rotated = false, onSelect }) {
+export function PromotionModal({ color, rotated = false, onSelect, onCancel }) {
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef, { active:true, onEscape:onCancel });
+
   return (
-    <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl">
+    <div
+      className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl p-3"
+      onClick={event => {
+        if (event.target === event.currentTarget && onCancel) onCancel();
+      }}
+    >
       <div
+        ref={dialogRef}
         style={rotated ? { transform:'rotate(180deg)' } : undefined}
-        className="bg-slate-800 rounded-2xl p-5 border border-slate-600 shadow-2xl"
+        className="bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-600 shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-label="승격할 기물 선택"
       >
-        <p className="text-center text-sm font-bold text-slate-300 mb-3">승격할 기물을 선택하세요</p>
-        <div className="flex gap-2">
+        <p className="text-center text-sm font-bold text-slate-200 mb-3">승격할 기물을 선택하세요</p>
+        <div className="flex gap-2 justify-center">
           {['q', 'r', 'b', 'n'].map(type => (
             <button
               key={type}
+              type="button"
+              data-autofocus={type === 'q' || undefined}
               onClick={() => onSelect(type)}
               className="w-14 h-14 flex flex-col items-center justify-center bg-slate-700 hover:bg-slate-600 rounded-xl transition-all"
             >
               <span className={`text-3xl leading-none select-none ${PIECE_CLASS[color]}`}>{GLYPH[type]}</span>
-              <span className="text-[0.6rem] text-slate-400 mt-0.5">{NAMES_KO[type]}</span>
+              <span className="text-[0.65rem] text-slate-300 mt-1">{NAMES_KO[type]}</span>
             </button>
           ))}
         </div>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="mt-3 w-full min-h-11 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-xs font-bold text-slate-300 transition-colors"
+          >
+            취소
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
 export function GameOverModal({ game, mode, timedOut, onReset, onMenu, onReview, canReview = false }) {
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef, { active:true });
+
   const outcome = getGameOutcome(game, mode, timedOut);
   let icon = '🤝';
   let title = '무승부!';
@@ -61,15 +86,43 @@ export function GameOverModal({ game, mode, timedOut, onReset, onMenu, onReview,
   else sub = '50수 규칙';
 
   return (
-    <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl">
-      <div className="bg-slate-800 rounded-2xl p-8 text-center border border-slate-600 shadow-2xl w-72" role="dialog" aria-modal="true">
-        <div className="text-6xl mb-3 select-none">{icon}</div>
-        <h2 className="text-3xl font-bold text-white mb-1">{title}</h2>
-        <p className="text-slate-400 mb-6 text-sm">{sub}</p>
+    <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl p-3">
+      <div
+        ref={dialogRef}
+        className="bg-slate-800 rounded-2xl p-6 sm:p-7 text-center border border-slate-600 shadow-2xl w-[min(100%,19rem)]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="대국 결과"
+      >
+        <div className="text-5xl sm:text-6xl mb-3 select-none">{icon}</div>
+        <h2 className="text-2xl sm:text-3xl font-bold text-white mb-1">{title}</h2>
+        <p className="text-slate-300 mb-5 text-sm leading-relaxed">{sub}</p>
         <div className="flex flex-wrap gap-2 justify-center">
-          {canReview && <button onClick={onReview} className="px-4 py-2.5 bg-sky-700 hover:bg-sky-600 rounded-xl font-bold text-sm transition-all">대국 복기</button>}
-          <button onClick={onReset} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-sm transition-all">다시 하기</button>
-          <button onClick={onMenu} className="px-5 py-2.5 bg-slate-600 hover:bg-slate-500 rounded-xl font-bold text-sm transition-all">메뉴로</button>
+          {canReview && (
+            <button
+              type="button"
+              data-autofocus
+              onClick={onReview}
+              className="min-h-11 px-4 bg-sky-700 hover:bg-sky-600 rounded-xl font-bold text-sm text-white whitespace-nowrap transition-all"
+            >
+              대국 복기
+            </button>
+          )}
+          <button
+            type="button"
+            data-autofocus={!canReview || undefined}
+            onClick={onReset}
+            className="min-h-11 px-4 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-sm text-white whitespace-nowrap transition-all"
+          >
+            다시 하기
+          </button>
+          <button
+            type="button"
+            onClick={onMenu}
+            className="min-h-11 px-4 bg-slate-600 hover:bg-slate-500 rounded-xl font-bold text-sm text-white whitespace-nowrap transition-all"
+          >
+            메뉴로
+          </button>
         </div>
       </div>
     </div>
@@ -80,47 +133,95 @@ export function PlayerCard({ color, time, timeControl, isActive, capturedTypes, 
   const isWhite = color === 'w';
   const isLow = timeControl > 0 && time <= 30;
   const opponentColor = isWhite ? 'b' : 'w';
+  const sortedCaptured = [...capturedTypes].sort((a, b) => PIECE_VALUES[b] - PIECE_VALUES[a]);
 
   return (
     <div className={`rounded-2xl ${compact ? 'px-3 py-2' : 'p-4'} border-2 transition-all duration-300 ${
-      isTimedOut ? 'border-red-500 bg-red-950/40'
-        : isActive ? 'border-emerald-400 bg-slate-700 shadow-[0_0_20px_rgba(52,211,153,0.15)]'
+      isTimedOut ? 'border-red-500 bg-red-950/50'
+        : isActive ? 'border-emerald-400 bg-slate-700/90 shadow-[0_0_20px_rgba(52,211,153,0.16)]'
           : 'border-slate-700 bg-slate-800'
     }`}>
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-2xl select-none">{isWhite ? '⚪' : '⚫'}</span>
-          <div>
-            <p className={`font-bold text-sm ${isActive ? 'text-white' : 'text-slate-400'}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xl sm:text-2xl select-none shrink-0" aria-hidden="true">{isWhite ? '⚪' : '⚫'}</span>
+          <div className="min-w-0">
+            <p className={`font-bold text-sm whitespace-nowrap ${isActive ? 'text-white' : 'text-slate-300'}`}>
               {isWhite ? '백 (White)' : '흑 (Black)'}
             </p>
-            {isActive && !isTimedOut && <p className="text-xs text-emerald-400 leading-none animate-pulse">● 차례</p>}
+            {isActive && !isTimedOut && <p className="text-xs text-emerald-300 leading-none mt-0.5 animate-pulse">● 차례</p>}
           </div>
         </div>
         {timeControl > 0 && (
-          <div className={`${compact ? 'text-2xl' : 'text-3xl'} font-mono font-bold tabular-nums ${
+          <div className={`${compact ? 'text-xl sm:text-2xl' : 'text-3xl'} font-mono font-bold tabular-nums shrink-0 ${
             isTimedOut ? 'text-red-400'
               : isLow && isActive ? 'text-red-400 animate-pulse'
-                : isActive ? 'text-white' : 'text-slate-500'
+                : isActive ? 'text-white' : 'text-slate-400'
           }`}>
             {formatTime(time)}
           </div>
         )}
       </div>
-      <div className="flex items-center flex-wrap gap-0.5 min-h-[1.4rem]">
-        {[...capturedTypes]
-          .sort((a, b) => PIECE_VALUES[b] - PIECE_VALUES[a])
-          .map((type, index) => (
-            <span key={`${type}-${index}`} className={`text-base leading-none select-none ${
-              opponentColor === 'w'
-                ? 'text-white [text-shadow:-1px_-1px_0_#555,1px_1px_0_#555]'
-                : 'text-slate-900 drop-shadow'
-            }`}>
-              {GLYPH[type]}
-            </span>
-          ))}
-        {advantage > 0 && <span className="text-xs font-bold text-emerald-400 ml-1">+{advantage}</span>}
+      <div className="mt-1.5 flex items-center flex-wrap gap-1 min-h-[1.45rem]">
+        {sortedCaptured.length > 0 ? (
+          <span
+            aria-label={`잡은 기물 ${sortedCaptured.map(type => NAMES_KO[type]).join(', ')}`}
+            className="inline-flex items-center flex-wrap gap-0.5 rounded-lg bg-slate-900/55 border border-slate-600/70 px-1.5 py-0.5"
+          >
+            {sortedCaptured.map((type, index) => (
+              <span
+                key={`${type}-${index}`}
+                aria-hidden="true"
+                className={`text-base leading-none select-none ${PIECE_CLASS[opponentColor]}`}
+              >
+                {GLYPH[type]}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="text-[0.7rem] text-slate-500">잡은 기물 없음</span>
+        )}
+        {advantage > 0 && <span className="text-xs font-bold text-emerald-300 ml-0.5">+{advantage}</span>}
       </div>
+    </div>
+  );
+}
+
+export function PgnActions({ onCopy, onDownload, status, disabled }) {
+  return (
+    <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
+      <p className="text-xs font-semibold text-slate-400 mb-2">기보 보관</p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onCopy}
+          className="flex-1 min-h-11 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-xs font-bold text-white whitespace-nowrap transition-colors"
+        >
+          기보 복사
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onDownload}
+          className="flex-1 min-h-11 rounded-lg bg-sky-800 hover:bg-sky-700 disabled:opacity-40 text-xs font-bold text-white whitespace-nowrap transition-colors"
+        >
+          PGN 저장
+        </button>
+      </div>
+      {status && <p aria-live="polite" className="mt-2 text-xs text-sky-300">{status}</p>}
+    </div>
+  );
+}
+
+export function StatusBanner({ tip, isCheck }) {
+  return (
+    <div className={`rounded-xl px-4 py-3 border ${isCheck ? 'bg-red-950/85 border-red-500/70' : 'bg-slate-800 border-slate-700'}`}>
+      {isCheck && (
+        <p className="text-xs font-bold text-red-300 mb-1">⚠️ 체크 상태 — 킹의 안전을 먼저 확보하세요</p>
+      )}
+      <p className={`text-sm font-semibold leading-relaxed ${isCheck ? 'text-red-100' : 'text-emerald-300'}`}>
+        {tip}
+      </p>
     </div>
   );
 }
