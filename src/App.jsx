@@ -19,6 +19,7 @@ import {
   loadPreferences,
   loadSavedGame,
   loadStats,
+  loadThemePreferences,
   recordGameArchive,
   recordResult,
   removeStoredGame,
@@ -83,6 +84,7 @@ export default function ChessApp() {
   const [lessonSequence, setLessonSequence] = useState(() => LESSONS.map(lesson => lesson.id));
   const [soundEnabled, setSoundEnabled] = useState(initialPreferences.soundEnabled);
   const [accessibility, setAccessibility] = useState(initialPreferences.accessibility);
+  const [theme, setTheme] = useState(loadThemePreferences);
   const [pgnStatus, setPgnStatus] = useState('');
   const [gameArchive, setGameArchive] = useState(loadGameArchive);
   const [reviewTarget, setReviewTarget] = useState(null);
@@ -167,6 +169,20 @@ export default function ChessApp() {
   useEffect(() => {
     saveJSON(STORAGE_KEYS.preferences, { difficulty, timeControl, soundEnabled, accessibility });
   }, [difficulty, timeControl, soundEnabled, accessibility]);
+
+  useEffect(() => {
+    saveJSON(STORAGE_KEYS.theme, theme);
+    const root = document.documentElement;
+    const isLight = theme.colorMode === 'light';
+    root.classList.toggle('theme-light', isLight);
+    root.dataset.boardTheme = theme.boardTheme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f1f5f9' : '#020617');
+    return () => {
+      root.classList.remove('theme-light');
+      delete root.dataset.boardTheme;
+    };
+  }, [theme]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -353,6 +369,14 @@ export default function ChessApp() {
   }
 
   function handleFlip() {
+    const prefersReducedMotion = accessibility.reducedMotion ||
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (prefersReducedMotion) {
+      window.clearTimeout(flipTimer.current);
+      setBoardFade(false);
+      setBoardView(value => (value === 'w' ? 'b' : 'w'));
+      return;
+    }
     if (boardFade) return;
     window.clearTimeout(flipTimer.current);
     setBoardFade(true);
@@ -587,6 +611,7 @@ export default function ChessApp() {
       <ModeSelect
         onSelect={handleModeSelect}
         onResume={resumeGame}
+        savedGame={savedGame}
         hasSavedGame={Boolean(savedGame)}
         completedLessons={completedLessons}
         stats={loadStats()}
@@ -600,6 +625,8 @@ export default function ChessApp() {
       <AccessibilitySettings
         value={accessibility}
         onChange={setAccessibility}
+        theme={theme}
+        onChangeTheme={setTheme}
         onBack={() => setScreen('menu')}
       />
     );

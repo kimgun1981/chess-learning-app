@@ -1,7 +1,8 @@
 import { useRef } from 'react';
-import { GLYPH, NAMES_KO, PIECE_VALUES, PIECE_CLASS, formatTime } from '../chess/config.js';
+import { NAMES_KO, PIECE_VALUES, formatTime } from '../chess/config.js';
 import { getGameOutcome } from '../chess/rules.js';
 import { useFocusTrap } from '../hooks/useFocusTrap.js';
+import { ChessPieceSvg } from './ChessPieceSvg.jsx';
 
 export function PromotionModal({ color, rotated = false, onSelect, onCancel }) {
   const dialogRef = useRef(null);
@@ -9,7 +10,7 @@ export function PromotionModal({ color, rotated = false, onSelect, onCancel }) {
 
   return (
     <div
-      className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl p-3"
+      className="modal-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl p-3"
       onClick={event => {
         if (event.target === event.currentTarget && onCancel) onCancel();
       }}
@@ -32,8 +33,8 @@ export function PromotionModal({ color, rotated = false, onSelect, onCancel }) {
               onClick={() => onSelect(type)}
               className="w-14 h-14 flex flex-col items-center justify-center bg-slate-700 hover:bg-slate-600 rounded-xl transition-all"
             >
-              <span className={`text-3xl leading-none select-none ${PIECE_CLASS[color]}`}>{GLYPH[type]}</span>
-              <span className="text-[0.65rem] text-slate-300 mt-1">{NAMES_KO[type]}</span>
+              <ChessPieceSvg type={type} color={color} className="w-8 h-8" />
+              <span className="text-[0.65rem] text-slate-300 mt-0.5">{NAMES_KO[type]}</span>
             </button>
           ))}
         </div>
@@ -51,10 +52,7 @@ export function PromotionModal({ color, rotated = false, onSelect, onCancel }) {
   );
 }
 
-export function GameOverModal({ game, mode, timedOut, onReset, onMenu, onReview, canReview = false }) {
-  const dialogRef = useRef(null);
-  useFocusTrap(dialogRef, { active:true });
-
+function describeOutcome(game, mode, timedOut) {
   const outcome = getGameOutcome(game, mode, timedOut);
   let icon = '🤝';
   let title = '무승부!';
@@ -85,11 +83,72 @@ export function GameOverModal({ game, mode, timedOut, onReset, onMenu, onReview,
   else if (outcome.reason === 'insufficient') sub = '체크메이트할 기물 부족';
   else sub = '50수 규칙';
 
+  return { icon, title, sub };
+}
+
+export function GameOverBar({ game, mode, timedOut, onReopen, onReview, canReview = false }) {
+  const { icon, title, sub } = describeOutcome(game, mode, timedOut);
   return (
-    <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl p-3">
+    <div
+      role="region"
+      aria-label="대국 종료 요약 바"
+      className="mt-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 shadow-lg flex flex-wrap items-center justify-between gap-2"
+    >
+      <p className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 min-w-0">
+        <span aria-hidden="true">{icon}</span>
+        <span className="truncate">{title}</span>
+        {sub && <span className="text-xs font-normal text-slate-300">· {sub}</span>}
+      </p>
+      <div className="flex items-center gap-1.5 ml-auto">
+        {canReview && (
+          <button
+            type="button"
+            onClick={onReview}
+            className="min-h-11 px-3 rounded-lg bg-sky-700 hover:bg-sky-600 text-xs font-bold text-white whitespace-nowrap transition-colors"
+          >
+            대국 복기
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onReopen}
+          className="min-h-11 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white whitespace-nowrap transition-colors"
+        >
+          결과 창 열기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function GameOverModal({
+  game,
+  mode,
+  timedOut,
+  onReset,
+  onMenu,
+  onReview,
+  onInspectBoard,
+  canReview = false,
+}) {
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef, {
+    active:true,
+    onEscape:onInspectBoard,
+  });
+
+  const { icon, title, sub } = describeOutcome(game, mode, timedOut);
+
+  return (
+    <div
+      className="modal-backdrop absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 rounded-xl p-3"
+      onClick={event => {
+        if (event.target === event.currentTarget && onInspectBoard) onInspectBoard();
+      }}
+    >
       <div
         ref={dialogRef}
-        className="bg-slate-800 rounded-2xl p-6 sm:p-7 text-center border border-slate-600 shadow-2xl w-[min(100%,19rem)]"
+        className="bg-slate-800 rounded-2xl p-6 sm:p-7 text-center border border-slate-600 shadow-2xl w-[min(100%,19.5rem)]"
         role="dialog"
         aria-modal="true"
         aria-label="대국 결과"
@@ -124,6 +183,15 @@ export function GameOverModal({ game, mode, timedOut, onReset, onMenu, onReview,
             메뉴로
           </button>
         </div>
+        {onInspectBoard && (
+          <button
+            type="button"
+            onClick={onInspectBoard}
+            className="mt-3 w-full min-h-11 rounded-xl border border-slate-600 bg-slate-900/70 hover:bg-slate-700 text-xs font-bold text-slate-200 whitespace-nowrap transition-colors"
+          >
+            체스판 보기
+          </button>
+        )}
       </div>
     </div>
   );
@@ -161,20 +229,19 @@ export function PlayerCard({ color, time, timeControl, isActive, capturedTypes, 
           </div>
         )}
       </div>
-      <div className="mt-1.5 flex items-center flex-wrap gap-1 min-h-[1.45rem]">
+      <div className="mt-1.5 flex items-center flex-wrap gap-1 min-h-[1.5rem]">
         {sortedCaptured.length > 0 ? (
           <span
             aria-label={`잡은 기물 ${sortedCaptured.map(type => NAMES_KO[type]).join(', ')}`}
             className="inline-flex items-center flex-wrap gap-0.5 rounded-lg bg-slate-900/55 border border-slate-600/70 px-1.5 py-0.5"
           >
             {sortedCaptured.map((type, index) => (
-              <span
+              <ChessPieceSvg
                 key={`${type}-${index}`}
-                aria-hidden="true"
-                className={`text-base leading-none select-none ${PIECE_CLASS[opponentColor]}`}
-              >
-                {GLYPH[type]}
-              </span>
+                type={type}
+                color={opponentColor}
+                className="w-4 h-4 sm:w-[1.1rem] sm:h-[1.1rem]"
+              />
             ))}
           </span>
         ) : (

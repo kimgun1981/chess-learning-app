@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_STATS,
   DEFAULT_ACCESSIBILITY,
+  DEFAULT_THEME,
   STORAGE_KEYS,
   clearGameArchive,
   getOrCreateDailyReviewPlan,
   loadGameArchive,
   loadJSON,
   loadPreferences,
+  loadThemePreferences,
   loadLessonPerformance,
   loadSavedGame,
   loadStats,
@@ -215,4 +217,14 @@ test('최근 대국은 유효한 기보 20개만 보관하고 같은 경기를 �
 
   clearGameArchive();
   assert.deepEqual(loadGameArchive(), []);
+});
+
+test('화면 배경 및 체스판 색상 테마는 허용된 값만 불러오고 잘못된 값은 기본값으로 복구한다', () => {
+  assert.deepEqual(loadThemePreferences(), DEFAULT_THEME);
+
+  saveJSON(STORAGE_KEYS.theme, { colorMode:'light', boardTheme:'emerald' });
+  assert.deepEqual(loadThemePreferences(), { colorMode:'light', boardTheme:'emerald' });
+
+  saveJSON(STORAGE_KEYS.theme, { colorMode:'neon', boardTheme:'invalid' });
+  assert.deepEqual(loadThemePreferences(), DEFAULT_THEME);
 });

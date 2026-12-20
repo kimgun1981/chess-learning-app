@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { DESCRIPTIONS, DIFFICULTIES, NAMES_KO, pieceGlyph } from '../chess/config.js';
+import { DESCRIPTIONS, DIFFICULTIES, NAMES_KO } from '../chess/config.js';
 import { AppHeader } from './AppHeader.jsx';
 import { ChessBoard } from './ChessBoard.jsx';
-import { GameOverModal, PgnActions, PromotionModal, StatusBanner } from './GameUi.jsx';
+import { ChessPieceSvg } from './ChessPieceSvg.jsx';
+import { GameOverBar, GameOverModal, PgnActions, PromotionModal, StatusBanner } from './GameUi.jsx';
 import { MoveHistory } from './MoveHistory.jsx';
 
 export function AiGameScreen({
@@ -38,6 +39,8 @@ export function AiGameScreen({
   onDownloadPgn,
 }) {
   const [showRecords, setShowRecords] = useState(false);
+  const [inspectedAtCount, setInspectedAtCount] = useState(-1);
+  const inspectBoard = isOver && inspectedAtCount === moveSANs.length;
   const difficultyInfo = DIFFICULTIES.find(item => item.id === difficulty);
 
   return (
@@ -83,6 +86,16 @@ export function AiGameScreen({
             kingCheckSq={kingCheckSq}
             onSquareClick={onSquareClick}
             boardLabel="AI 연습 체스판"
+            belowBoard={inspectBoard ? (
+              <GameOverBar
+                game={game}
+                mode="ai"
+                timedOut={null}
+                onReopen={() => setInspectedAtCount(-1)}
+                onReview={onReview}
+                canReview={moveSANs.length > 0}
+              />
+            ) : null}
           >
             {promotion && (
               <PromotionModal
@@ -91,7 +104,7 @@ export function AiGameScreen({
                 onCancel={onCancelPromotion}
               />
             )}
-            {isOver && (
+            {isOver && !inspectBoard && (
               <GameOverModal
                 game={game}
                 mode="ai"
@@ -99,6 +112,7 @@ export function AiGameScreen({
                 onReset={onReset}
                 onMenu={onMenu}
                 onReview={onReview}
+                onInspectBoard={() => setInspectedAtCount(moveSANs.length)}
                 canReview={moveSANs.length > 0}
               />
             )}
@@ -106,7 +120,7 @@ export function AiGameScreen({
         </div>
 
         <div className="w-full md:flex-1 flex flex-col gap-3 min-w-0">
-          <StatusBanner tip={tip} isCheck={game.isCheck()} />
+          <StatusBanner tip={tip} isCheck={game.isCheck() && !isOver} />
 
           <div className="grid grid-cols-3 gap-2">
             <button
@@ -152,7 +166,7 @@ export function AiGameScreen({
             {selectedPiece ? (
               <>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-2xl select-none" aria-hidden="true">{pieceGlyph(selectedPiece)}</span>
+                  <ChessPieceSvg type={selectedPiece.type} color={selectedPiece.color} className="w-7 h-7" />
                   <span className="font-bold text-sky-300">{NAMES_KO[selectedPiece.type]}</span>
                   <span className="text-xs text-slate-400">({selectedPiece.color === 'w' ? '백' : '흑'})</span>
                 </div>

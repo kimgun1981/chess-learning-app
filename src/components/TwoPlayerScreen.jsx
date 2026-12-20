@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { TIME_OPTIONS } from '../chess/config.js';
 import { AppHeader } from './AppHeader.jsx';
 import { ChessBoard } from './ChessBoard.jsx';
-import { GameOverModal, PgnActions, PlayerCard, PromotionModal, StatusBanner } from './GameUi.jsx';
+import { GameOverBar, GameOverModal, PgnActions, PlayerCard, PromotionModal, StatusBanner } from './GameUi.jsx';
 import { MoveHistory } from './MoveHistory.jsx';
 
 export function TwoPlayerScreen({
@@ -39,6 +39,8 @@ export function TwoPlayerScreen({
   onDownloadPgn,
 }) {
   const [showHistory, setShowHistory] = useState(false);
+  const [inspectedAtCount, setInspectedAtCount] = useState(-1);
+  const inspectBoard = isOver && inspectedAtCount === moveSANs.length;
 
   const isBlackTurn = game.turn() === 'b' && !isOver;
   const isWhiteTurn = game.turn() === 'w' && !isOver;
@@ -142,6 +144,16 @@ export function TwoPlayerScreen({
               flipped={bottomColor === 'b'}
               rotateColor={topColor}
               boardLabel="2인용 대국 체스판"
+              belowBoard={inspectBoard ? (
+                <GameOverBar
+                  game={game}
+                  mode="human"
+                  timedOut={timedOut}
+                  onReopen={() => setInspectedAtCount(-1)}
+                  onReview={onReview}
+                  canReview={moveSANs.length > 0}
+                />
+              ) : null}
             >
               {promotion && (
                 <PromotionModal
@@ -151,7 +163,7 @@ export function TwoPlayerScreen({
                   onCancel={onCancelPromotion}
                 />
               )}
-              {isOver && (
+              {isOver && !inspectBoard && (
                 <GameOverModal
                   game={game}
                   mode="human"
@@ -159,6 +171,7 @@ export function TwoPlayerScreen({
                   onReset={onReset}
                   onMenu={onMenu}
                   onReview={onReview}
+                  onInspectBoard={() => setInspectedAtCount(moveSANs.length)}
                   canReview={moveSANs.length > 0}
                 />
               )}
@@ -185,7 +198,7 @@ export function TwoPlayerScreen({
             <PlayerCard {...cardFor(bottomColor)} compact />
           </div>
 
-          <StatusBanner tip={tip} isCheck={game.isCheck()} />
+          <StatusBanner tip={tip} isCheck={game.isCheck() && !isOver} />
 
           <div className="bg-slate-800 rounded-xl p-3 border border-slate-700">
             <button

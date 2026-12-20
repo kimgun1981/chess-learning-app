@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { FILES } from '../chess/config.js';
-import { analyzeMoveChoice } from '../chess/engine.js';
+import { analyzeMoveChoice, evaluate } from '../chess/engine.js';
 import { AppHeader } from './AppHeader.jsx';
 import { ChessBoard } from './ChessBoard.jsx';
 
@@ -19,14 +19,40 @@ function replayGame(moveSANs, ply) {
   return game;
 }
 
+function describeEvaluation(reviewGame) {
+  if (reviewGame.isCheckmate()) {
+    const whiteWon = reviewGame.turn() === 'b';
+    return {
+      whitePercent:whiteWon ? 100 : 0,
+      label:whiteWon ? '백 체크메이트' : '흑 체크메이트',
+      tone:whiteWon ? 'text-emerald-300' : 'text-rose-300',
+    };
+  }
+  if (reviewGame.isDraw()) {
+    return { whitePercent:50, label:'무승부 (0.0)', tone:'text-slate-300' };
+  }
+  const whiteScore = -evaluate(reviewGame);
+  const whitePercent = Math.round(Math.min(95, Math.max(5, 50 + 50 * Math.tanh(whiteScore / 5))));
+  const absText = Math.abs(whiteScore).toFixed(1);
+  if (Math.abs(whiteScore) < 0.35) {
+    return { whitePercent:50, label:'균형 (0.0)', tone:'text-slate-300' };
+  }
+  if (whiteScore > 0) {
+    return { whitePercent, label:`백 유리 (+${absText})`, tone:'text-emerald-300' };
+  }
+  return { whitePercent, label:`흑 유리 (+${absText})`, tone:'text-sky-300' };
+}
+
 export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabel = '결과 화면' }) {
   const [currentPly, setCurrentPly] = useState(moveSANs.length);
   const [entries, setEntries] = useState(() => Array(moveSANs.length).fill(null));
   const [progress, setProgress] = useState(0);
+  const moveListRef = useRef(null);
 
   const reviewGame = useMemo(() => replayGame(moveSANs, currentPly), [moveSANs, currentPly]);
   const board = useMemo(() => reviewGame.board(), [reviewGame]);
   const lastMove = useMemo(() => reviewGame.history({ verbose:true }).at(-1) ?? null, [reviewGame]);
+  const evalInfo = useMemo(() => describeEvaluation(reviewGame), [reviewGame]);
   const kingCheckSq = useMemo(() => {
     if (!reviewGame.isCheck()) return null;
     for (let row = 0; row < 8; row += 1) {
@@ -75,6 +101,43 @@ export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabe
     return () => { cancelled = true; };
   }, [moveSANs]);
 
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target instanceof HTMLElement) {
+        if (event.target.closest('[role="grid"]')) return;
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setCurrentPly(value => Math.max(0, value - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setCurrentPly(value => Math.min(moveSANs.length, value + 1));
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        setCurrentPly(0);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        setCurrentPly(moveSANs.length);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [moveSANs.length]);
+
+  useEffect(() => {
+    const container = moveListRef.current;
+    if (!container || currentPly <= 0) return;
+    const activeButton = container.querySelector(`[data-ply="${currentPly}"]`);
+    if (!(activeButton instanceof HTMLElement)) return;
+    const containerRect = container.getBoundingClientRect();
+    const buttonRect = activeButton.getBoundingClientRect();
+    const offsetTop = buttonRect.top - containerRect.top + container.scrollTop;
+    const targetScroll = offsetTop - container.clientHeight / 2 + activeButton.offsetHeight / 2;
+    container.scrollTo({ top:Math.max(0, targetScroll) });
+  }, [currentPly]);
+
   const currentStyle = selectedEntry ? REVIEW_STYLE[selectedEntry.severity] : null;
   const moveNumber = currentPly > 0 ? Math.ceil(currentPly / 2) : 0;
   const moveSide = currentPly % 2 === 1 ? '백' : '흑';
@@ -86,7 +149,7 @@ export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabe
         onBack={onBack}
         backLabel={backLabel}
         title="대국 복기"
-        subtitle="초록 실선은 실제 수, 노란 점선은 추천 수입니다"
+        subtitle="초록 실선은 실제 수, 노란 화살표는 추천 수입니다"
         titleColor="text-sky-400"
         rightSlot={(
           <button
@@ -110,7 +173,23 @@ export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabe
             readOnly
             boardLabel={`대국 복기 ${currentPly}수째 위치`}
           />
-          <div className="mt-3 grid grid-cols-5 gap-1.5 sm:gap-2">
+
+          <div className="mt-3 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2" aria-label={`형세 평가 ${evalInfo.label}`}>
+            <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+              <span className="text-slate-300">⚪ 백</span>
+              <span className={`font-mono font-bold ${evalInfo.tone}`}>{evalInfo.label}</span>
+              <span className="text-slate-300">흑 ⚫</span>
+            </div>
+            <div className="eval-bar-track relative h-2.5 rounded-full overflow-hidden border border-slate-600">
+              <div
+                className="eval-bar-white h-full transition-all duration-300"
+                style={{ width:`${evalInfo.whitePercent}%` }}
+              />
+              <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-sky-500/80" />
+            </div>
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-5 gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setCurrentPly(0)}
@@ -151,6 +230,9 @@ export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabe
               마지막
             </button>
           </div>
+          <p className="hidden sm:block mt-1.5 text-[0.7rem] text-slate-400 text-center">
+            키보드 ← / → 방향키로도 이전·다음 수를 넘길 수 있습니다
+          </p>
         </div>
 
         <section className="w-full lg:flex-1 flex flex-col gap-3 min-w-0">
@@ -193,7 +275,11 @@ export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabe
                     {selectedEntry.details.map(detail => <li key={detail}>· {detail}</li>)}
                   </ul>
                 )}
-                {recommended && <p className="text-xs font-semibold text-yellow-300 mt-3">추천 후보수: {recommended.san}</p>}
+                {recommended && (
+                  <p className="text-xs font-semibold text-yellow-300 mt-3">
+                    추천 후보수: {recommended.san} ({recommended.from} → {recommended.to})
+                  </p>
+                )}
               </>
             ) : (
               <>
@@ -215,23 +301,29 @@ export function GameReview({ moveSANs, boardView = 'w', onBack, onMenu, backLabe
             </div>
           </div>
 
-          <div className="scroll-panel rounded-2xl border border-slate-700 bg-slate-800 p-3 max-h-52 overflow-y-auto" aria-label="복기 수순 목록">
+          <div
+            ref={moveListRef}
+            className="scroll-panel rounded-2xl border border-slate-700 bg-slate-800 p-3 max-h-52 overflow-y-auto"
+            aria-label="복기 수순 목록"
+          >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {moveSANs.map((san, index) => {
                 const entry = entries[index];
                 const style = entry ? REVIEW_STYLE[entry.severity] : null;
+                const ply = index + 1;
                 return (
                   <button
                     key={`${san}-${index}`}
                     type="button"
-                    onClick={() => setCurrentPly(index + 1)}
+                    data-ply={ply}
+                    onClick={() => setCurrentPly(ply)}
                     className={`min-h-11 rounded-xl px-3 flex items-center justify-between gap-2 text-left text-sm transition-colors ${
-                      currentPly === index + 1 ? 'ring-2 ring-sky-400 bg-slate-700' : 'bg-slate-900 hover:bg-slate-900/70'
+                      currentPly === ply ? 'ring-2 ring-sky-400 bg-slate-700' : 'bg-slate-900 hover:bg-slate-900/70'
                     }`}
                   >
                     <span className="min-w-0 truncate">
                       <span className="text-slate-400 mr-1.5 font-mono">
-                        {Math.ceil((index + 1) / 2)}{index % 2 === 0 ? '.' : '...'}
+                        {Math.ceil(ply / 2)}{index % 2 === 0 ? '.' : '...'}
                       </span>
                       <span className="font-mono font-semibold text-white">{san}</span>
                     </span>

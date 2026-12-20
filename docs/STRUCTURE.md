@@ -41,7 +41,8 @@ chess-learning-app/
 │   └── components/
 │       ├── AppHeader.jsx       ← 공통 상단 네비게이션 헤더
 │       ├── ConfirmDialog.jsx   ← 다크 테마 인앱 확인 모달
-│       ├── ChessBoard.jsx      ← 순수 8×8 체스판·좌표·이동/포획 표시
+│       ├── ChessPieceSvg.jsx   ← 6종 Staunton 벡터 체스 기물 SVG
+│       ├── ChessBoard.jsx      ← 순수 8×8 체스판·화살표·드래그·방향키 이동
 │       ├── GameUi.jsx          ← 플레이어 카드·승격·종료·상태 배너·PGN 버튼
 │       ├── AiGameScreen.jsx    ← 1인용 AI 연습 대국 화면
 │       ├── TwoPlayerScreen.jsx ← 2인용 대국(세로·가로모드 대응) 화면

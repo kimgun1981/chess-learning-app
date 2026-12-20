@@ -6,11 +6,13 @@ import {
   FILES,
   NAMES_KO,
   TIME_OPTIONS,
+  formatTime,
   withJosa,
 } from '../chess/config.js';
 import { playGameSound } from '../chess/audio.js';
 import { LESSONS } from '../chess/lessons.js';
 import {
+  DEFAULT_THEME,
   STORAGE_KEYS,
   getOrCreateDailyReviewPlan,
   localDateKey,
@@ -35,9 +37,43 @@ const PREVIEW_GAME = (() => {
 const PREVIEW_BOARD = PREVIEW_GAME.board();
 const PREVIEW_TARGETS = new Set(['d5', 'b5', 'a4', 'e2']);
 
+const BOARD_THEME_OPTIONS = [
+  { id:'classic', label:'클래식 우드', light:'#fef3c7', dark:'#b45309' },
+  { id:'emerald', label:'포레스트 그린', light:'#ecfdf5', dark:'#2f7d4e' },
+  { id:'ocean', label:'오션 슬레이트', light:'#e2e8f0', dark:'#475569' },
+];
+
+const LESSON_CHAPTERS = (() => {
+  const seen = [];
+  for (const lesson of LESSONS) {
+    if (!seen.includes(lesson.level)) seen.push(lesson.level);
+  }
+  return seen;
+})();
+
+function formatSavedGameSummary(savedGame) {
+  if (!savedGame || !Array.isArray(savedGame.moveSANs) || savedGame.moveSANs.length === 0) return null;
+  const moveCount = Math.max(1, Math.ceil(savedGame.moveSANs.length / 2));
+  const turnLabel = savedGame.moveSANs.length % 2 === 0 ? '백 차례' : '흑 차례';
+
+  if (savedGame.gameMode === 'ai') {
+    const diffLabel = DIFFICULTIES.find(item => item.id === savedGame.difficulty)?.label ?? '중급';
+    return `1인용 (${diffLabel}) · ${moveCount}수 진행 중 · ${turnLabel}`;
+  }
+
+  const timeLabel = TIME_OPTIONS.find(item => item.seconds === savedGame.timeControl)?.label ?? '무제한';
+  if (savedGame.timeControl > 0) {
+    const whiteClock = formatTime(Math.ceil((savedGame.whiteTimeMs ?? 0) / 1000));
+    const blackClock = formatTime(Math.ceil((savedGame.blackTimeMs ?? 0) / 1000));
+    return `2인용 (${timeLabel}) · ${moveCount}수 · 백 ${whiteClock} / 흑 ${blackClock}`;
+  }
+  return `2인용 (${timeLabel}) · ${moveCount}수 진행 중 · ${turnLabel}`;
+}
+
 export function ModeSelect({
   onSelect,
   onResume,
+  savedGame = null,
   hasSavedGame,
   completedLessons,
   stats,
@@ -45,6 +81,8 @@ export function ModeSelect({
   onOpenArchive,
   archivedGames,
 }) {
+  const savedSummary = formatSavedGameSummary(savedGame);
+
   return (
     <div className="app-screen safe-page bg-slate-950 flex flex-col items-center justify-start sm:justify-center gap-4 sm:gap-7 px-4 py-5 sm:py-8">
       <div className="text-center">
@@ -62,9 +100,14 @@ export function ModeSelect({
         <button
           type="button"
           onClick={onResume}
-          className="w-full max-w-md min-h-12 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold shadow-lg transition-all"
+          className="resume-cta w-full max-w-md min-h-14 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white shadow-lg transition-all text-center"
         >
-          ▶ 지난 게임 이어하기
+          <span className="block font-bold text-base">▶ 지난 게임 이어하기</span>
+          {savedSummary && (
+            <span className="resume-cta-sub block text-xs font-medium text-amber-100 mt-0.5">
+              {savedSummary}
+            </span>
+          )}
         </button>
       )}
 
@@ -137,7 +180,13 @@ export function ModeSelect({
   );
 }
 
-export function AccessibilitySettings({ value, onChange, onBack }) {
+export function AccessibilitySettings({
+  value,
+  onChange,
+  theme = DEFAULT_THEME,
+  onChangeTheme,
+  onBack,
+}) {
   const options = [
     { key:'largeText', label:'글자 크게 보기', description:'안내문과 버튼 글자를 조금 더 크게 표시합니다.' },
     { key:'largePieces', label:'기물 크게 보기', description:'체스판의 기물을 더 크게 표시해 구분하기 쉽게 합니다.' },
@@ -154,6 +203,74 @@ export function AccessibilitySettings({ value, onChange, onBack }) {
         onBack={onBack}
         maxWidthClass="max-w-2xl"
       />
+
+      {onChangeTheme && (
+        <section className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 p-4 mb-4">
+          <h2 className="text-sm font-bold text-white mb-3">화면 및 체스판 테마</h2>
+
+          <div className="mb-3.5">
+            <p className="text-xs font-semibold text-slate-400 mb-2">화면 배경</p>
+            <div role="group" aria-label="화면 배경 선택" className="grid grid-cols-2 gap-2">
+              {[
+                { id:'dark', label:'🌙 어두운 화면' },
+                { id:'light', label:'☀️ 밝은 화면' },
+              ].map(mode => {
+                const selected = theme.colorMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => onChangeTheme({ ...theme, colorMode:mode.id })}
+                    className={`min-h-11 px-3 rounded-xl border-2 text-sm font-bold whitespace-nowrap transition-colors ${
+                      selected
+                        ? 'border-sky-400 bg-sky-700 text-white'
+                        : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-slate-500'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold text-slate-400 mb-2">체스판 색상</p>
+            <div role="group" aria-label="체스판 색상 선택" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {BOARD_THEME_OPTIONS.map(boardOption => {
+                const selected = theme.boardTheme === boardOption.id;
+                return (
+                  <button
+                    key={boardOption.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => onChangeTheme({ ...theme, boardTheme:boardOption.id })}
+                    className={`min-h-11 px-3 rounded-xl border-2 flex items-center justify-between sm:justify-center gap-2 text-sm font-bold whitespace-nowrap transition-colors ${
+                      selected
+                        ? 'border-sky-400 bg-sky-700 text-white'
+                        : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-slate-500'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="inline-grid grid-cols-2 w-6 h-6 rounded-md overflow-hidden border border-black/30 shrink-0">
+                      <span style={{ backgroundColor:boardOption.light }} />
+                      <span style={{ backgroundColor:boardOption.dark }} />
+                      <span style={{ backgroundColor:boardOption.dark }} />
+                      <span style={{ backgroundColor:boardOption.light }} />
+                    </span>
+                    <span>{boardOption.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {value.highContrast && (
+              <p className="mt-2 text-xs text-amber-300">
+                색상 구분 강화가 켜져 있어 고대비 체스판이 우선 적용됩니다.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <div className="w-full max-w-2xl grid gap-3">
         {options.map(option => {
@@ -200,10 +317,10 @@ export function AccessibilitySettings({ value, onChange, onBack }) {
         <div className="min-w-0 text-center sm:text-left">
           <p className="font-bold text-amber-300">실시간 체스판 미리 보기</p>
           <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
-            설정을 바꾸면 미리 보기 체스판의 기물 크기, 칸 명암, 초록 실선(최근 수)과 노란 점선(추천 수)이 즉시 반영됩니다.
+            테마와 접근성 설정을 바꾸면 미리 보기 체스판의 기물 크기, 칸 색상, 최근 수(초록)와 추천 화살표(노란색)가 즉시 반영됩니다.
           </p>
           <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-            키보드 Tab 키로 모든 칸과 버튼을 탐색할 수 있으며, 화면 읽기 도구가 좌표와 기물 상태를 읽어줍니다.
+            체스판 안에서 방향키로 칸을 이동하고, 마우스나 손가락으로 기물을 끌어서 놓을 수도 있습니다.
           </p>
         </div>
       </div>
@@ -301,6 +418,25 @@ export function LessonSelect({ onSelect, onBack }) {
     : filter === 'weak' ? weakLessons
       : filter === 'daily' ? dailyLessons : LESSONS;
   const percentage = Math.round((completed.size / LESSONS.length) * 100);
+  const sequenceIds = lessons.map(item => item.id);
+  const showGroupedChapters = filter === 'all' || filter === 'incomplete';
+
+  const chapterGroups = showGroupedChapters
+    ? LESSON_CHAPTERS
+      .map((level, chapterIndex) => {
+        const items = lessons.filter(lesson => lesson.level === level);
+        const allInChapter = LESSONS.filter(lesson => lesson.level === level);
+        const doneInChapter = allInChapter.filter(lesson => completed.has(lesson.id)).length;
+        return {
+          level,
+          chapterNumber:chapterIndex + 1,
+          items,
+          totalCount:allInChapter.length,
+          doneCount:doneInChapter,
+        };
+      })
+      .filter(group => group.items.length > 0)
+    : [];
 
   function confirmResetProgress() {
     resetLearningProgress();
@@ -309,6 +445,52 @@ export function LessonSelect({ onSelect, onBack }) {
     setDailyPlan(getOrCreateDailyReviewPlan(LESSONS.map(lesson => lesson.id), [], {}));
     setFilter('daily');
     setConfirmResetOpen(false);
+  }
+
+  function renderLessonCard(lesson) {
+    const index = LESSONS.findIndex(item => item.id === lesson.id);
+    const done = completed.has(lesson.id);
+    const record = performance[lesson.id];
+    const needsReview = record?.mistakes > 0 && record?.masteryStreak < 2;
+    const completedToday = record?.lastCorrectAt > 0 && localDateKey(record.lastCorrectAt) === today;
+    return (
+      <button
+        key={lesson.id}
+        type="button"
+        onClick={() => onSelect(index, sequenceIds)}
+        className={`min-h-20 rounded-xl border-2 p-4 text-left transition-all ${
+          filter === 'daily' && completedToday
+            ? 'bg-sky-950/50 border-sky-600'
+            : done
+              ? 'bg-emerald-950/50 border-emerald-600'
+              : 'bg-slate-800 border-slate-700 hover:border-amber-400'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-slate-400">{lesson.id}단계 · {lesson.level}</p>
+            <p className="font-bold text-white mt-1">{lesson.title}</p>
+          </div>
+          <span className={`text-sm font-bold whitespace-nowrap shrink-0 ${
+            filter === 'daily' && completedToday
+              ? 'text-sky-300'
+              : needsReview
+                ? 'text-rose-300'
+                : done
+                  ? 'text-emerald-400'
+                  : 'text-slate-400'
+          }`}>
+            {filter === 'daily' && completedToday
+              ? '오늘 완료'
+              : needsReview
+                ? `복습 권장 · 오답 ${record.mistakes}`
+                : done
+                  ? '완료'
+                  : '시작'}
+          </span>
+        </div>
+      </button>
+    );
   }
 
   return (
@@ -331,7 +513,7 @@ export function LessonSelect({ onSelect, onBack }) {
         />
       </div>
 
-      <div role="group" aria-label="학습 문제 선택" className="w-full max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+      <div role="group" aria-label="학습 문제 선택" className="w-full max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
         {[
           ['daily', `오늘의 5문제 ${dailyCompleted}/${dailyLessons.length}`],
           ['all', `전체 ${LESSONS.length}문제`],
@@ -363,53 +545,34 @@ export function LessonSelect({ onSelect, onBack }) {
             전체 단계 보기
           </button>
         </div>
+      ) : showGroupedChapters ? (
+        <div className="w-full max-w-3xl flex flex-col gap-6">
+          {chapterGroups.map(group => (
+            <section key={group.level} aria-label={`${group.level} 챕터`}>
+              <div className="flex items-center justify-between gap-2 mb-2.5 px-1">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-300">
+                    챕터 {group.chapterNumber}
+                  </span>
+                  <h2 className="text-base sm:text-lg font-bold text-white">{group.level}</h2>
+                </div>
+                <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
+                  group.doneCount === group.totalCount
+                    ? 'bg-emerald-950/60 border-emerald-600 text-emerald-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-300'
+                }`}>
+                  {group.doneCount}/{group.totalCount} 완료
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {group.items.map(renderLessonCard)}
+              </div>
+            </section>
+          ))}
+        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-3xl">
-          {lessons.map(lesson => {
-            const index = LESSONS.findIndex(item => item.id === lesson.id);
-            const done = completed.has(lesson.id);
-            const record = performance[lesson.id];
-            const needsReview = record?.mistakes > 0 && record?.masteryStreak < 2;
-            const completedToday = record?.lastCorrectAt > 0 && localDateKey(record.lastCorrectAt) === today;
-            return (
-              <button
-                key={lesson.id}
-                type="button"
-                onClick={() => onSelect(index, lessons.map(item => item.id))}
-                className={`min-h-20 rounded-xl border-2 p-4 text-left transition-all ${
-                  filter === 'daily' && completedToday
-                    ? 'bg-sky-950/50 border-sky-600'
-                    : done
-                      ? 'bg-emerald-950/50 border-emerald-600'
-                      : 'bg-slate-800 border-slate-700 hover:border-amber-400'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-slate-400">{lesson.id}단계 · {lesson.level}</p>
-                    <p className="font-bold text-white mt-1">{lesson.title}</p>
-                  </div>
-                  <span className={`text-sm font-bold whitespace-nowrap shrink-0 ${
-                    filter === 'daily' && completedToday
-                      ? 'text-sky-300'
-                      : needsReview
-                        ? 'text-rose-300'
-                        : done
-                          ? 'text-emerald-400'
-                          : 'text-slate-400'
-                  }`}>
-                    {filter === 'daily' && completedToday
-                      ? '오늘 완료'
-                      : needsReview
-                        ? `복습 권장 · 오답 ${record.mistakes}`
-                        : done
-                          ? '완료'
-                          : '시작'}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+          {lessons.map(renderLessonCard)}
         </div>
       )}
 
@@ -447,7 +610,8 @@ export function LessonPractice({
   const [fen, setFen] = useState(initialFen);
   const [selected, setSelected] = useState(null);
   const [lastMove, setLastMove] = useState(null);
-  const [feedback, setFeedback] = useState('체스판 가장자리의 좌표(a~h, 1~8)를 확인하고 이동할 기물을 누르세요.');
+  const [wrongSq, setWrongSq] = useState(null);
+  const [feedback, setFeedback] = useState('체스판 가장자리의 좌표(a~h, 1~8)를 확인하고 기물을 누르거나 끌어 이동하세요.');
   const [isWrong, setIsWrong] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [promotion, setPromotion] = useState(null);
@@ -475,11 +639,12 @@ export function LessonPractice({
     setFen(initialFen);
     setSelected(null);
     setLastMove(null);
+    setWrongSq(null);
     setPromotion(null);
     setCompleted(false);
     setIsWrong(false);
     setMistakeCount(0);
-    setFeedback('다시 풀어보세요. 이동할 기물을 먼저 누르세요.');
+    setFeedback('다시 풀어보세요. 이동할 기물을 먼저 누르거나 끌어서 놓으세요.');
   }
 
   function attemptMove(from, to, promotedTo = '') {
@@ -488,6 +653,7 @@ export function LessonPractice({
       recordLessonAttempt(lesson.id, false);
       setMistakeCount(value => value + 1);
       setIsWrong(true);
+      setWrongSq(to);
       setFeedback(`이번 문제의 목표와 다른 수입니다. ${lesson.wrongHint}`);
       setSelected(null);
       setPromotion(null);
@@ -497,6 +663,7 @@ export function LessonPractice({
     const result = next.move({ from, to, promotion:promotedTo || undefined });
     setFen(next.fen());
     setLastMove({ from, to });
+    setWrongSq(null);
     setSelected(null);
     setPromotion(null);
     setIsWrong(false);
@@ -524,8 +691,9 @@ export function LessonPractice({
     const piece = game.get(square);
     if (piece?.color === 'w') {
       setSelected(square);
+      setWrongSq(null);
       setIsWrong(false);
-      setFeedback(`${square} ${withJosa(NAMES_KO[piece.type], '을/를')} 선택했습니다. 파란 표시의 칸을 누르세요.`);
+      setFeedback(`${square} ${withJosa(NAMES_KO[piece.type], '을/를')} 선택했습니다. 파란 표시의 칸을 누르거나 놓으세요.`);
     } else {
       setSelected(null);
     }
@@ -554,6 +722,7 @@ export function LessonPractice({
             legalTargets={legalTargets}
             lastMove={lastMove}
             kingCheckSq={kingCheckSq}
+            wrongSq={wrongSq}
             onSquareClick={clickSquare}
             readOnly={completed}
             boardLabel={`${lesson.id}단계 학습 체스판`}

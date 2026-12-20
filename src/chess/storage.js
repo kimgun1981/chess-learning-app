@@ -9,6 +9,12 @@ export const STORAGE_KEYS = {
   stats: 'chess-classroom-stats-v1',
   recordedGames: 'chess-classroom-recorded-games-v1',
   gameArchive: 'chess-classroom-game-archive-v1',
+  theme: 'chess-classroom-theme-v1',
+};
+
+export const DEFAULT_THEME = {
+  colorMode: 'dark',
+  boardTheme: 'classic',
 };
 
 export const DEFAULT_ACCESSIBILITY = {
@@ -288,4 +294,15 @@ export function recordGameArchive(entry) {
 
 export function clearGameArchive() {
   try { getStorage()?.removeItem(STORAGE_KEYS.gameArchive); } catch { /* storage may be unavailable */ }
+}
+
+const VALID_COLOR_MODES = new Set(['dark', 'light']);
+const VALID_BOARD_THEMES = new Set(['classic', 'emerald', 'ocean']);
+
+export function loadThemePreferences() {
+  const stored = loadJSON(STORAGE_KEYS.theme, {});
+  return {
+    colorMode:VALID_COLOR_MODES.has(stored?.colorMode) ? stored.colorMode : DEFAULT_THEME.colorMode,
+    boardTheme:VALID_BOARD_THEMES.has(stored?.boardTheme) ? stored.boardTheme : DEFAULT_THEME.boardTheme,
+  };
 }
