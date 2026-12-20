@@ -377,8 +377,13 @@ html.theme-light [role='button']:focus-visible {
   padding-right: max(env(safe-area-inset-right), 0.75rem);
 }
 
+.two-player-main {
+  padding-left: max(env(safe-area-inset-left), 0.375rem);
+  padding-right: max(env(safe-area-inset-right), 0.375rem);
+}
+
 .two-player-board-box {
-  width: min(100%, calc(100dvh - 18.5rem), 36rem);
+  width: min(100%, calc(100dvh - 13.5rem), 48rem);
 }
 
 .mode-card {
@@ -406,7 +411,36 @@ html.theme-light [role='button']:focus-visible {
   max-width: min(100%, calc(100dvh - 5.5rem), 32.5rem);
 }
 
-@media (orientation: landscape) and (max-height: 600px) {
+@media (min-width: 1024px) {
+  .two-player-main {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+    gap: 1.25rem;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .two-player-board-only {
+    width: min(calc(100vw - 20rem), calc(100dvh - 5.25rem), 52rem);
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .two-player-portrait-card,
+  .two-player-portrait-controls {
+    display: none;
+  }
+
+  .two-player-side-tower {
+    display: flex;
+    width: 16.5rem;
+    max-height: min(calc(100vw - 20rem), calc(100dvh - 5.25rem), 52rem);
+    align-self: center;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 640px) {
   .safe-header {
     padding-top: max(env(safe-area-inset-top), 0.25rem);
     padding-bottom: 0.25rem;
@@ -414,15 +448,18 @@ html.theme-light [role='button']:focus-visible {
 
   .two-player-main {
     flex-direction: row;
-    align-items: flex-start;
+    align-items: center;
+    justify-content: center;
     gap: 0.75rem;
-    padding-top: 0.375rem;
-    padding-bottom: 0.5rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.375rem;
   }
 
   .two-player-board-only {
     display: block;
-    width: min(48vw, calc(100dvh - 4.25rem));
+    width: min(calc(100vw - 16rem), calc(100dvh - 4rem));
+    margin-left: 0;
+    margin-right: 0;
     flex-shrink: 0;
   }
 
@@ -431,8 +468,11 @@ html.theme-light [role='button']:focus-visible {
     display: none;
   }
 
-  .two-player-landscape-panel {
+  .two-player-side-tower {
     display: flex;
+    width: 14rem;
+    align-self: stretch;
+    max-height: min(calc(100vw - 16rem), calc(100dvh - 4rem));
   }
 
   .ai-board,

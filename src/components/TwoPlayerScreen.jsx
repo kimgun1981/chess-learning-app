@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { TIME_OPTIONS } from '../chess/config.js';
 import { AppHeader } from './AppHeader.jsx';
 import { ChessBoard } from './ChessBoard.jsx';
-import { GameOverBar, GameOverModal, PgnActions, PlayerCard, PromotionModal, StatusBanner } from './GameUi.jsx';
-import { MoveHistory } from './MoveHistory.jsx';
+import { GameOverBar, GameOverModal, MoveRecordsModal, PlayerCard, PromotionModal } from './GameUi.jsx';
 
 export function TwoPlayerScreen({
   game,
@@ -38,10 +37,11 @@ export function TwoPlayerScreen({
   onCopyPgn,
   onDownloadPgn,
 }) {
-  const [showHistory, setShowHistory] = useState(false);
+  const [recordsOpen, setRecordsOpen] = useState(false);
   const [inspectedAtCount, setInspectedAtCount] = useState(-1);
   const inspectBoard = isOver && inspectedAtCount === moveSANs.length;
 
+  const isCheck = game.isCheck() && !isOver;
   const isBlackTurn = game.turn() === 'b' && !isOver;
   const isWhiteTurn = game.turn() === 'w' && !isOver;
   const bottomColor = boardView;
@@ -55,47 +55,62 @@ export function TwoPlayerScreen({
         time:whiteTime,
         timeControl,
         isActive:isWhiteTurn,
+        inCheck:isCheck && isWhiteTurn,
         capturedTypes:capturedByColor.byWhite,
         advantage:whiteMaterial,
         isTimedOut:timedOut === 'w',
+        slim:true,
       }
     : {
         color:'b',
         time:blackTime,
         timeControl,
         isActive:isBlackTurn,
+        inCheck:isCheck && isBlackTurn,
         capturedTypes:capturedByColor.byBlack,
         advantage:blackMaterial,
         isTimedOut:timedOut === 'b',
+        slim:true,
       });
 
-  const actionButtons = (
-    <>
-      <button
-        type="button"
-        onClick={onUndo}
-        disabled={moveSANs.length === 0 || isOver}
-        className="min-h-11 px-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl font-bold text-xs sm:text-sm text-white whitespace-nowrap transition-all"
-      >
-        무르기
-      </button>
-      <button
-        type="button"
-        onClick={onReset}
-        className="min-h-11 px-2 bg-slate-700 hover:bg-slate-600 rounded-xl font-bold text-xs sm:text-sm text-white whitespace-nowrap transition-all"
-      >
-        새 게임
-      </button>
-      <button
-        type="button"
-        onClick={onFlip}
-        disabled={boardFade}
-        className="min-h-11 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 disabled:opacity-40 rounded-xl font-bold text-xs sm:text-sm text-slate-100 whitespace-nowrap transition-all"
-      >
-        보드 뒤집기
-      </button>
-    </>
-  );
+  const moveBadgeText = moveSANs.length > 0 ? `기보 (${Math.ceil(moveSANs.length / 2)})` : '기보';
+
+  function renderControls() {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={onUndo}
+          disabled={moveSANs.length === 0 || isOver}
+          className="min-h-11 px-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl font-bold text-xs sm:text-sm text-white whitespace-nowrap transition-all"
+        >
+          무르기
+        </button>
+        <button
+          type="button"
+          onClick={onFlip}
+          disabled={boardFade}
+          className="min-h-11 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 disabled:opacity-40 rounded-xl font-bold text-xs sm:text-sm text-slate-100 whitespace-nowrap transition-all"
+        >
+          판 뒤집기
+        </button>
+        <button
+          type="button"
+          onClick={() => setRecordsOpen(true)}
+          className="min-h-11 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-bold text-xs sm:text-sm text-sky-300 whitespace-nowrap transition-all"
+        >
+          {moveBadgeText}
+        </button>
+        <button
+          type="button"
+          onClick={onReset}
+          className="min-h-11 px-2 bg-slate-700 hover:bg-slate-600 rounded-xl font-bold text-xs sm:text-sm text-white whitespace-nowrap transition-all"
+        >
+          새 게임
+        </button>
+      </>
+    );
+  }
 
   return (
     <div className="app-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -118,19 +133,19 @@ export function TwoPlayerScreen({
             >
               소리 {soundEnabled ? '켬' : '끔'}
             </button>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-900/90 border border-emerald-700/60 text-emerald-200 whitespace-nowrap">
+            <span className="hidden sm:inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-900/90 border border-emerald-700/60 text-emerald-200 whitespace-nowrap">
               2인용
             </span>
           </>
         )}
       />
 
-      <main className="two-player-main safe-main flex-1 flex flex-col lg:flex-row gap-3 p-2 sm:p-3 lg:p-4 w-full max-w-7xl mx-auto items-start">
+      <main className="two-player-main safe-main flex-1 flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-1.5 sm:px-3 py-1.5 sm:py-2.5 w-full mx-auto">
         <p className="sr-only" aria-live="polite">{tip}</p>
 
-        <div className="two-player-board-only two-player-board-box flex flex-col gap-1.5 w-full mx-auto lg:mx-0 flex-none">
+        <div className="two-player-board-only two-player-board-box flex flex-col gap-1.5 w-full mx-auto flex-none">
           <div className="two-player-portrait-card" style={{ transform:'rotate(180deg)' }}>
-            <PlayerCard {...cardFor(topColor)} compact />
+            <PlayerCard {...cardFor(topColor)} />
           </div>
 
           <div className="w-full transition-opacity duration-200 ease-in-out" style={{ opacity:boardFade ? 0 : 1 }}>
@@ -179,56 +194,33 @@ export function TwoPlayerScreen({
           </div>
 
           <div className="two-player-portrait-card">
-            <PlayerCard {...cardFor(bottomColor)} compact />
+            <PlayerCard {...cardFor(bottomColor)} />
           </div>
 
-          <div className="two-player-portrait-controls grid grid-cols-3 gap-2 mt-0.5">
-            {actionButtons}
+          <div className="two-player-portrait-controls grid grid-cols-4 gap-1.5 mt-0.5">
+            {renderControls()}
           </div>
         </div>
 
-        <div className="flex flex-col gap-2.5 w-full lg:w-72 xl:w-80 flex-1 min-w-0">
-          <div className="two-player-landscape-panel hidden flex-col gap-1.5">
-            <div style={{ transform:'rotate(180deg)' }}>
-              <PlayerCard {...cardFor(topColor)} compact />
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {actionButtons}
-            </div>
-            <PlayerCard {...cardFor(bottomColor)} compact />
+        <aside className="two-player-side-tower hidden flex-col justify-between gap-3 shrink-0">
+          <div style={{ transform:'rotate(180deg)' }}>
+            <PlayerCard {...cardFor(topColor)} />
           </div>
-
-          <StatusBanner tip={tip} isCheck={game.isCheck() && !isOver} />
-
-          <div className="bg-slate-800 rounded-xl p-3 border border-slate-700">
-            <button
-              type="button"
-              onClick={() => setShowHistory(value => !value)}
-              aria-expanded={showHistory}
-              className="w-full min-h-11 flex items-center justify-between text-xs font-semibold text-slate-200"
-            >
-              <span>기보 ({moveSANs.length}수)</span>
-              <span>{showHistory ? '숨기기 ▲' : '보기 ▼'}</span>
-            </button>
-            {showHistory && (
-              <div className="scroll-panel mt-2 overflow-y-auto text-xs font-mono max-h-40 lg:max-h-[52vh]">
-                <MoveHistory moves={moveSANs} compact />
-              </div>
-            )}
+          <div className="grid grid-cols-2 gap-2">
+            {renderControls()}
           </div>
-
-          <PgnActions
-            onCopy={onCopyPgn}
-            onDownload={onDownloadPgn}
-            status={pgnStatus}
-            disabled={moveSANs.length === 0}
-          />
-
-          <p className="text-[0.72rem] leading-relaxed text-slate-400 px-1">
-            앱에서는 3회 반복과 50수 규칙을 즉시 무승부로 처리합니다.
-          </p>
-        </div>
+          <PlayerCard {...cardFor(bottomColor)} />
+        </aside>
       </main>
+
+      <MoveRecordsModal
+        open={recordsOpen}
+        moves={moveSANs}
+        pgnStatus={pgnStatus}
+        onCopyPgn={onCopyPgn}
+        onDownloadPgn={onDownloadPgn}
+        onClose={() => setRecordsOpen(false)}
+      />
     </div>
   );
 }
