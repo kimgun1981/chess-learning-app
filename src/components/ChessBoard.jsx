@@ -59,7 +59,7 @@ export function ChessBoard({
   children = null,
 }) {
   const displayedRanks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
-  const displayedFiles = flipped ? [...FILES].reverse() : FILES;
+  const displayedFiles = flipped ? FILES.toReversed() : FILES;
 
   const [focusedSq, setFocusedSq] = useState('e2');
   const [dragVisual, setDragVisual] = useState(null);
@@ -95,7 +95,7 @@ export function ChessBoard({
       }
       const col = Math.min(7, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 8)));
       const row = Math.min(7, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 8)));
-      const files = flippedRef.current ? [...FILES].reverse() : FILES;
+      const files = flippedRef.current ? FILES.toReversed() : FILES;
       const ranks = flippedRef.current ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
       return `${files[col]}${ranks[row]}`;
     }

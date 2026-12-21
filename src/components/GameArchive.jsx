@@ -22,7 +22,7 @@ function gameSetting(game) {
 }
 
 export function GameArchive({ games, onReview, onClear, onBack }) {
-  const newestFirst = [...games].reverse();
+  const newestFirst = games.toReversed();
 
   return (
     <div className="app-screen safe-page bg-slate-950 text-slate-100 flex flex-col items-center px-4 py-5 sm:p-8">

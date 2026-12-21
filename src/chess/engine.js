@@ -235,7 +235,7 @@ export function getAIMove(game, difficulty) {
     ? findBestMove(game, { timeMs:140, maxDepth:2 })
     : findBestMove(game, { timeMs:520, maxDepth:4 });
   if (difficulty === 'medium' && result.candidates.length > 1 && Math.random() < 0.18) {
-    const sorted = [...result.candidates].sort((a, b) => b.score - a.score);
+    const sorted = result.candidates.toSorted((a, b) => b.score - a.score);
     const nearBest = sorted.filter(candidate => sorted[0].score - candidate.score <= 0.8).slice(0, 3);
     return nearBest[Math.floor(Math.random() * nearBest.length)]?.move ?? result.bestMove;
   }

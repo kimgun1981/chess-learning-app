@@ -213,7 +213,7 @@ export function PlayerCard({
   const isWhite = color === 'w';
   const isLow = timeControl > 0 && time <= 30;
   const opponentColor = isWhite ? 'b' : 'w';
-  const sortedCaptured = [...capturedTypes].sort((a, b) => PIECE_VALUES[b] - PIECE_VALUES[a]);
+  const sortedCaptured = capturedTypes.toSorted((a, b) => PIECE_VALUES[b] - PIECE_VALUES[a]);
 
   if (slim) {
     return (
