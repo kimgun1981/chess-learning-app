@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'chess-classroom-'
-const CACHE_NAME = `${CACHE_PREFIX}b804dfdfaa25d492`
+const CACHE_NAME = `${CACHE_PREFIX}9200a13bac0bf71c`
 const APP_ROOT = new URL('./', self.registration.scope).href
 const CORE_FILES = [
   APP_ROOT,
